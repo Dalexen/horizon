@@ -853,7 +853,10 @@ impl super::CapabilitiesQuery {
         // Intel Macs without Metal 3 use older drivers even when OCLP runs a newer macOS.
         // Their Metal compiler rejects newer MSL and their indirect terrain draws misplace
         // sections. Keep the compute/flat-draw path, but use its conservative variants.
-        let legacy_intel = is_legacy_intel(&device_name, metal3);
+        let legacy_intel = legacy_intel_path(
+            std::env::var("HORIZON_METAL_LEGACY_INTEL").ok().as_deref(),
+            is_legacy_intel(&device_name, metal3),
+        );
 
         // Static preconditions for lowering multi-draws to render ICBs. The
         // `available!` floor is the API availability of the two selectors the
@@ -1856,6 +1859,24 @@ fn is_legacy_intel(name: &str, supports_metal3: bool) -> bool {
     name.starts_with("Intel") && !supports_metal3
 }
 
+/// Whether the device takes the legacy Intel path: `detected` (`is_legacy_intel`), unless
+/// `HORIZON_METAL_LEGACY_INTEL` (`switch`) says otherwise, `0` for never and `1` for always.
+/// Any other value is ignored.
+///
+/// The path is three workarounds that only mean something together: MSL 2.0 at most, no
+/// indirect draws (which also turns occlusion culling off, as its second phase draws
+/// indirectly), and rewritten compute shaders (`device::legacy_intel_compute`). They are
+/// decided once, here, so a run is wholly on the path or wholly off it. That makes `1` show
+/// what an old Intel Mac draws on any other Mac, up to its driver's own faults, and `0` show
+/// an old Intel Mac's owner whether a fault on screen comes from the path (#23303).
+fn legacy_intel_path(switch: Option<&str>, detected: bool) -> bool {
+    match switch {
+        Some("0") => false,
+        Some("1") => true,
+        _ => detected,
+    }
+}
+
 fn cap_msl_version(version: MTLLanguageVersion, legacy_intel: bool) -> MTLLanguageVersion {
     if legacy_intel && version > MTLLanguageVersion::Version2_0 {
         MTLLanguageVersion::Version2_0
@@ -1908,8 +1929,8 @@ fn select_supported_msl_version(
 mod compatibility_tests {
     use super::super::OsType;
     use super::{
-        cap_msl_version, is_legacy_intel, select_supported_msl_version, should_probe_msl_version,
-        MTLLanguageVersion,
+        cap_msl_version, is_legacy_intel, legacy_intel_path, select_supported_msl_version,
+        should_probe_msl_version, MTLLanguageVersion,
     };
 
     #[test]
@@ -1918,6 +1939,16 @@ mod compatibility_tests {
         assert!(!is_legacy_intel("Intel Iris Xe", true));
         assert!(!is_legacy_intel("AMD Radeon R9 M370X", false));
         assert!(!is_legacy_intel("Apple M2", false));
+    }
+
+    #[test]
+    fn the_legacy_intel_switch_wins_over_the_detected_gpu() {
+        for detected in [false, true] {
+            assert!(!legacy_intel_path(Some("0"), detected));
+            assert!(legacy_intel_path(Some("1"), detected));
+            assert_eq!(legacy_intel_path(None, detected), detected);
+            assert_eq!(legacy_intel_path(Some(""), detected), detected);
+        }
     }
 
     #[test]
