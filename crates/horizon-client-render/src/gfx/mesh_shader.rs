@@ -5380,6 +5380,7 @@ mod tests {
             entity_maps: [None, None],
             looks: None,
             mesh: Some(&mesh_shape),
+            indirect: true,
         };
         let (mut pack, _) = NativePack::new(
             &device,
