@@ -405,6 +405,18 @@ impl Game<'_> {
             if bite == 0.0 {
                 return;
             }
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    f.id,
+                    "minecraft:evoker_fangs",
+                    glam::DVec3::from_array(f.pos),
+                    0.0,
+                    partial,
+                )
+                .facing(f.yaw, 0.0)
+            }) {
+                return;
+            }
             poses.reset(model);
             let amount = (bite * 2.0).min(1.0);
             let amount = 1.0 - amount * amount * amount;

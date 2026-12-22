@@ -10125,8 +10125,25 @@ impl Game<'_> {
                 a.previous.y + (a.position.y - a.previous.y) * alpha,
                 a.previous.z + (a.position.z - a.previous.z) * alpha,
             ];
-            self.mark_entity(out.len(), a.entity_type());
             self.mark_object_motion(out.len(), a.id);
+            if !self.mod_entity_pre(camera, out, || {
+                let partial = alpha as f32;
+                super::native_thing_draw::Thing::new(
+                    a.id,
+                    a.entity_type(),
+                    glam::DVec3::from_array(at),
+                    a.age as f32,
+                    partial,
+                )
+                .facing(
+                    a.previous_yaw
+                        + horizon_client::mobs::living::wrap(a.yaw - a.previous_yaw) * partial,
+                    a.previous_pitch + partial * (a.pitch - a.previous_pitch),
+                )
+            }) {
+                return;
+            }
+            self.mark_entity(out.len(), a.entity_type());
             draw(a, at, out);
         }
     }

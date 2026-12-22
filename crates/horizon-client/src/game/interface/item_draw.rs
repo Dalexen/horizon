@@ -1043,6 +1043,30 @@ impl Game<'_> {
                     return;
                 }
             }
+            if entity
+                && !self.mod_entity_pre(camera, out, || {
+                    // Lit as both routes below light it: from its eye, at 15 while it burns.
+                    let [x, y, z] = [
+                        at[0],
+                        at[1] + horizon_client::entities::ItemEntity::EYE_HEIGHT,
+                        at[2],
+                    ]
+                    .map(|c| c.floor() as i32);
+                    let mut thing = super::native_thing_draw::Thing::new(
+                        item.id,
+                        "minecraft:item",
+                        glam::DVec3::from_array(at),
+                        item.age as f32,
+                        partial,
+                    )
+                    .facing(item.rotation[0], item.rotation[1])
+                    .lit(item.render_light(self.world.light(x, y, z)));
+                    thing.item = Some(item_render_state(item, partial));
+                    thing
+                })
+            {
+                return;
+            }
             if entity && let Some(resolved) = renderer.as_ref().filter(|r| !r.is_failed()) {
                 // The box decision, as a frame's route takes before its renderer: no model
                 // is resolved for an item a mod draws, so its bounds are the fallback
@@ -1076,14 +1100,7 @@ impl Game<'_> {
                         yaw: item.rotation[0],
                         pitch: item.rotation[1],
                         living: None,
-                        item: Some(
-                            mod_api::__private::built::ItemRenderState {
-                                stack: item.stack.try_into_api().ok(),
-                                bob_offset: item.bob_offset,
-                                despawn_in: item_despawn_in(item.age, partial),
-                            }
-                            .into(),
-                        ),
+                        item: Some(item_render_state(item, partial)),
                         values: Default::default(),
                     }
                     .into();
@@ -1272,6 +1289,18 @@ impl Game<'_> {
             }
         }
     }
+}
+/// A dropped item's own part of its render state.
+fn item_render_state(
+    item: &horizon_client::entities::ItemEntity,
+    partial: f32,
+) -> mod_api::ItemRenderState {
+    mod_api::__private::built::ItemRenderState {
+        stack: item.stack.try_into_api().ok(),
+        bob_offset: item.bob_offset,
+        despawn_in: item_despawn_in(item.age, partial),
+    }
+    .into()
 }
 /// Ticks until an item entity of `age` is discarded at age 6000, the partial tick included,
 /// clamped at 0; none at age -32768, which never increments and never despawns.

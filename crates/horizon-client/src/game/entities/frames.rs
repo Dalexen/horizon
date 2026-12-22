@@ -1082,8 +1082,20 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(f.id));
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    f.id,
+                    f.kind(),
+                    center(f).into(),
+                    f.check_interval as f32,
+                    self.frame_partial_ticks().0,
+                )
+                .facing(visual_rotation_y_degrees(f), -90.0 * f.step()[1] as f32)
+            }) {
+                return;
+            }
             let entity_start = out.len();
-            self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(f.id));
             let facing_idx = usize::from(f.facing.min(5));
             let origin = glam::DVec3::new(
                 f64::from(f.pos[0]) + 0.5,

@@ -693,6 +693,22 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(p.id));
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    p.id,
+                    "minecraft:painting",
+                    (lo + hi) / 2.0,
+                    0.0,
+                    1.0,
+                )
+                .facing(
+                    (-p.step()[0] as f32).atan2(p.step()[2] as f32).to_degrees(),
+                    0.0,
+                )
+            }) {
+                return;
+            }
             let Some(v) = self.painting_variants().get(&p.variant) else {
                 return;
             };
@@ -719,7 +735,6 @@ impl Game<'_> {
                 1.0 / 32.0,
             );
             let entity_start = out.len();
-            self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(p.id));
             let light = self.world.light(p.pos[0], p.pos[1], p.pos[2]);
             let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
             let mut quad =

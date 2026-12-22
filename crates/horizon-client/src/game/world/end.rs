@@ -1729,8 +1729,20 @@ impl Game<'_> {
             if rel.length_squared() > 256.0 * 256.0 {
                 return;
             }
-            self.mark_entity(out.len(), "minecraft:end_crystal");
             self.mark_object_motion(out.len(), crystal.id);
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    crystal.id,
+                    "minecraft:end_crystal",
+                    feet,
+                    crystal.time as f32,
+                    partial,
+                )
+                .facing(crystal.rotation[0], crystal.rotation[1])
+            }) {
+                return;
+            }
+            self.mark_entity(out.len(), "minecraft:end_crystal");
             let age = crystal.time as f32 + partial;
             let light = self.world.light(
                 feet.x.floor() as i32,
@@ -1967,6 +1979,18 @@ impl Game<'_> {
             self.mark_entity(out.len(), "minecraft:eye_of_ender");
             self.mark_object_motion(out.len(), eye.id);
             let p = eye.previous + (eye.position - eye.previous) * alpha;
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    eye.id,
+                    "minecraft:eye_of_ender",
+                    p,
+                    eye.life as f32,
+                    alpha as f32,
+                )
+                .lit(light)
+            }) {
+                return;
+            }
             let owner = super::item_draw::owner_at(p.to_array(), 0.0, "minecraft:eye_of_ender");
             let state = self.resolve_item(
                 &eye.item,

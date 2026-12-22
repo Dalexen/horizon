@@ -1460,6 +1460,21 @@ impl Game<'_> {
                 t.previous.y + (t.position.y - t.previous.y) * alpha,
                 t.previous.z + (t.position.z - t.previous.z) * alpha,
             ];
+            // Frame generation and temporal upscaling follow its own flight and spin.
+            self.mark_entity(out.len(), "minecraft:trident");
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(t.id));
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    t.id,
+                    "minecraft:trident",
+                    glam::DVec3::from_array(at),
+                    t.life as f32,
+                    alpha as f32,
+                )
+                .facing(t.yaw, t.pitch)
+            }) {
+                return;
+            }
             draw(t, at, sight.camera, out);
         }
     }
@@ -1480,6 +1495,8 @@ impl Game<'_> {
         });
         let draw = self.draw_tridents(camera);
         for (trident, at, seen) in taken {
+            self.mark_entity(out.len(), "minecraft:trident");
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(trident.id));
             draw(trident, at, seen, out);
         }
         self.mark_motion(out.len(), 0);
@@ -1509,9 +1526,6 @@ impl Game<'_> {
             let (Some(model), Some(uv)) = (&self.trident_model, uv) else {
                 return;
             };
-            // Frame generation and temporal upscaling follow its own flight and spin.
-            self.mark_entity(out.len(), "minecraft:trident");
-            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(t.id));
             let p = glam::DVec3::from_array(at) - camera;
             let base = glam::Mat4::from_translation(p.as_vec3())
                 * glam::Mat4::from_rotation_y((t.yaw - 90.0).to_radians())

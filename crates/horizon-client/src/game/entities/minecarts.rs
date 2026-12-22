@@ -2556,9 +2556,21 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(c.id));
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    c.id,
+                    c.kind.id(),
+                    glam::DVec3::new(x, y, z) + offset,
+                    0.0,
+                    a,
+                )
+                .facing(yaw, pitch)
+            }) {
+                return;
+            }
             let entity_start = out.len();
             self.mark_entity(out.len(), c.kind.id());
-            self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(c.id));
             // The per-entity jitter (offsetSeed) that keeps stacked carts from z-fighting.
             let seed = i64::from(c.id).wrapping_mul(493_286_711);
             let seed = seed

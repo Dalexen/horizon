@@ -470,9 +470,28 @@ impl Game<'_> {
             if culling.hides_entity() {
                 continue;
             }
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(row.id));
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    row.id,
+                    catalog.key(row.type_slot),
+                    at_d,
+                    row.age as f32,
+                    partial,
+                )
+                .facing(
+                    row.previous_rotation[0]
+                        + horizon_client::mobs::living::wrap(
+                            row.rotation[0] - row.previous_rotation[0],
+                        ) * partial,
+                    row.previous_rotation[1]
+                        + partial * (row.rotation[1] - row.previous_rotation[1]),
+                )
+            }) {
+                continue;
+            }
             let entity_start = out.len();
             self.mark_entity(entity_start, catalog.key(row.type_slot));
-            self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(row.id));
             let block = [
                 at.x.floor() as i32,
                 at.y.floor() as i32,
@@ -521,6 +540,7 @@ impl Game<'_> {
                 self.finish_lit_entity(culling, row, out, entity_start);
                 self.lit_entity(entity_start..out.len());
             }
+            self.mod_entity_post(camera, out);
         }
         self.mark_motion(out.len(), 0);
     }

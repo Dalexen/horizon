@@ -866,6 +866,19 @@ impl Game<'_> {
                 r.previous.y + (r.position.y - r.previous.y) * alpha,
                 r.previous.z + (r.position.z - r.previous.z) * alpha,
             );
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(r.id));
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    r.id,
+                    "minecraft:firework_rocket",
+                    p,
+                    r.life as f32,
+                    alpha as f32,
+                )
+                .facing(r.rotation[0], r.rotation[1])
+            }) {
+                return;
+            }
             // `updateForNonLiving`: GROUND, owned by the rocket.
             let owner = owner_at(p.to_array(), 0.0, "minecraft:firework_rocket");
             let state = self.resolve_item(&r.item, DisplayContext::Ground, Some(&owner), 0);
@@ -886,7 +899,6 @@ impl Game<'_> {
             );
             // Frame generation and temporal upscaling follow its own flight.
             self.mark_entity(out.len(), "minecraft:firework_rocket");
-            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(r.id));
             self.submit_item_world(&state, pose, vertex_light(light), out);
         }
     }

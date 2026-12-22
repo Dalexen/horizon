@@ -366,6 +366,19 @@ impl Game<'_> {
                     continue;
                 }
                 let light = Self::display_light(&self.world, &d, position);
+                if !self.mod_entity_pre(camera, out, || {
+                    super::native_thing_draw::Thing::new(
+                        *id as u32,
+                        kind,
+                        position,
+                        display.age as f32,
+                        partial as f32,
+                    )
+                    .facing(rotation[0], rotation[1])
+                    .lit(light)
+                }) {
+                    continue;
+                }
                 let start = out.len();
                 if let Some(state) = display.block {
                     // BlockModelResolver.update: model seed 42.
@@ -421,6 +434,7 @@ impl Game<'_> {
                 {
                     self.mark_outline(&out[start..], rgb);
                 }
+                self.mod_entity_post(camera, out);
             }
         }
         self.mark_entity(out.len(), "");
@@ -440,7 +454,7 @@ impl Game<'_> {
         let scale = self.view_scale();
         let background = self.settings.text_background(0.25);
         let mut displays = std::mem::take(&mut self.text_displays);
-        for (_, display) in in_spawn_order(&mut displays, |d| d.shows == Shows::Text) {
+        for (id, display) in in_spawn_order(&mut displays, |d| d.shows == Shows::Text) {
             display.last_progress = display.progress(partial as f32);
             let d = display.shown.blend(&display.from, display.last_progress);
             let position = display.previous.lerp(display.position, partial);
@@ -494,6 +508,19 @@ impl Game<'_> {
             }
             let batch = &cached.batch;
             let light = Self::display_light(&self.world, &d, position);
+            if !self.mod_entity_pre(camera, normal, || {
+                super::native_thing_draw::Thing::new(
+                    *id as u32,
+                    "minecraft:text_display",
+                    position,
+                    display.age as f32,
+                    partial as f32,
+                )
+                .facing(rotation[0], rotation[1])
+                .lit(light)
+            }) {
+                continue;
+            }
             // Font.DisplayMode: SEE_THROUGH over everything, else POLYGON_OFFSET.
             let through = d.flags & 2 != 0;
             let (out, layer) = if through {
@@ -510,6 +537,7 @@ impl Game<'_> {
                 }
             }
             self.text_display_vertices += batch.vertices.len() / 6 * 4;
+            self.mod_entity_post(camera, normal);
         }
         self.text_displays = displays;
     }

@@ -2836,6 +2836,12 @@ impl Game<'_> {
                 return;
             }
             let p = previous.lerp(position, alpha);
+            self.mark_object_motion(out.len(), t.id);
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(t.id, t.kind, p, t.age as f32, alpha as f32)
+            }) {
+                return;
+            }
             let owner = owner_at(p.to_array(), 0.0, t.kind);
             let state = self.resolve_item(&t.stack, DisplayContext::Ground, Some(&owner), 0);
             if state.is_empty() {
@@ -2850,7 +2856,6 @@ impl Game<'_> {
             // Frame generation and temporal upscaling follow its own flight; one not yet
             // given an id (0) can't be told apart from another, so it keeps the camera's.
             self.mark_entity(out.len(), t.kind);
-            self.mark_object_motion(out.len(), t.id);
             self.submit_item_world(&state, pose, vertex_light(light), out);
         }
     }

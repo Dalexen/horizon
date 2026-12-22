@@ -1917,8 +1917,25 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(b.id));
+            if !self.mod_entity_pre(camera, out, || {
+                sprite.clear();
+                b.write_entity_type(sprite);
+                super::native_thing_draw::Thing::new(
+                    b.id,
+                    sprite,
+                    previous.lerp(position, alpha),
+                    b.tick_count as f32,
+                    a,
+                )
+                .facing(
+                    b.previous_yaw + (b.yaw - b.previous_yaw) * a,
+                    b.previous_pitch + (b.pitch - b.previous_pitch) * a,
+                )
+            }) {
+                return;
+            }
             let entity_start = out.len();
-            self.mark_motion(entity_start, Self::MOTION_OBJECT | u64::from(b.id));
             let models = if b.chest {
                 &self.boat_models.chest_models
             } else {

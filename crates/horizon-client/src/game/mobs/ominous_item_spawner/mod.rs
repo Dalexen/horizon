@@ -268,6 +268,18 @@ impl Game<'_> {
             if at.distance_squared(camera) >= 64.0 * 64.0 {
                 return;
             }
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    s.id,
+                    "minecraft:ominous_item_spawner",
+                    at,
+                    s.tick_count as f32,
+                    alpha as f32,
+                )
+                .lit(vertex_light(0xFF))
+            }) {
+                return;
+            }
             let state = self.resolve_item(&s.item, DisplayContext::Ground, None, 0);
             if state.is_empty() {
                 return;

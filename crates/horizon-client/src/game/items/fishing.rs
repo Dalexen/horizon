@@ -1711,6 +1711,18 @@ impl Game<'_> {
                 };
                 p
             };
+            if !self.mod_entity_pre(camera, out, || {
+                let id = hook.map_or_else(|| self.hook.as_ref().map_or(0, |h| h.id), |h| h.id);
+                super::native_thing_draw::Thing::new(
+                    id,
+                    "minecraft:fishing_bobber",
+                    p,
+                    0.0,
+                    alpha as f32,
+                )
+            }) {
+                return;
+            }
             let uv = [[r.u0, r.v1], [r.u1, r.v1], [r.u1, r.v0], [r.u0, r.v0]];
             let light =
                 self.world

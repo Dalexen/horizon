@@ -817,6 +817,18 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            if !self.mod_entity_pre(camera, out, || {
+                super::native_thing_draw::Thing::new(
+                    c.id,
+                    "minecraft:cushion",
+                    super::entity_culling::at(c.position),
+                    0.0,
+                    1.0,
+                )
+                .facing(c.yaw, 0.0)
+            }) {
+                return;
+            }
             let entity_start = out.len();
             let p = glam::DVec3::new(c.position.x, c.position.y, c.position.z) - camera;
             let base = glam::Mat4::from_translation(p.as_vec3())
