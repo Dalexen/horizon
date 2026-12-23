@@ -919,7 +919,7 @@ impl super::CapabilitiesQuery {
         // the mesh encoder selectors even when the GPU reports a newer family
         // (Mac2 on macOS 12 sent `setMeshBuffer:offset:atIndex:`, #26623).
         // Mesh shaders don't work on virtual devices even where the family claims them.
-        let mesh_shaders = metal3 && !is_virtual;
+        let mesh_shaders = offers_mesh_shaders(metal3, is_virtual, legacy_intel);
 
         let msl_version = if should_probe_msl_version(os_type, metal3, is_virtual) {
             let selected = select_supported_msl_version(msl_version, legacy_intel, |candidate| {
@@ -1863,18 +1863,25 @@ fn is_legacy_intel(name: &str, supports_metal3: bool) -> bool {
 /// `HORIZON_METAL_LEGACY_INTEL` (`switch`) says otherwise, `0` for never and `1` for always.
 /// Any other value is ignored.
 ///
-/// The path is three workarounds that only mean something together: MSL 2.0 at most, no
-/// indirect draws (which also turns occlusion culling off, as its second phase draws
-/// indirectly), and rewritten compute shaders (`device::legacy_intel_compute`). They are
-/// decided once, here, so a run is wholly on the path or wholly off it. That makes `1` show
-/// what an old Intel Mac draws on any other Mac, up to its driver's own faults, and `0` show
-/// an old Intel Mac's owner whether a fault on screen comes from the path (#23303).
+/// The path is a set of workarounds that only mean something together: MSL 2.0 at most (so
+/// no mesh shaders, `offers_mesh_shaders`), no indirect draws (which also turns occlusion
+/// culling off, as its second phase draws indirectly), and rewritten compute shaders
+/// (`device::legacy_intel_compute`). They are decided once, here, so a run is wholly on the
+/// path or wholly off it. That makes `1` show what an old Intel Mac draws on any other Mac,
+/// up to its driver's own faults, and `0` show an old Intel Mac's owner whether a fault on
+/// screen comes from the path (#23303).
 fn legacy_intel_path(switch: Option<&str>, detected: bool) -> bool {
     match switch {
         Some("0") => false,
         Some("1") => true,
         _ => detected,
     }
+}
+
+/// Mesh shaders need Metal 3 on a physical device, and MSL 3.0, which the legacy Intel path
+/// (forced on a Metal 3 Mac by `HORIZON_METAL_LEGACY_INTEL=1`) caps below.
+fn offers_mesh_shaders(metal3: bool, is_virtual: bool, legacy_intel: bool) -> bool {
+    metal3 && !is_virtual && !legacy_intel
 }
 
 fn cap_msl_version(version: MTLLanguageVersion, legacy_intel: bool) -> MTLLanguageVersion {
@@ -1929,8 +1936,8 @@ fn select_supported_msl_version(
 mod compatibility_tests {
     use super::super::OsType;
     use super::{
-        cap_msl_version, is_legacy_intel, legacy_intel_path, select_supported_msl_version,
-        should_probe_msl_version, MTLLanguageVersion,
+        cap_msl_version, is_legacy_intel, legacy_intel_path, offers_mesh_shaders,
+        select_supported_msl_version, should_probe_msl_version, MTLLanguageVersion,
     };
 
     #[test]
@@ -1949,6 +1956,14 @@ mod compatibility_tests {
             assert_eq!(legacy_intel_path(None, detected), detected);
             assert_eq!(legacy_intel_path(Some(""), detected), detected);
         }
+    }
+
+    #[test]
+    fn the_legacy_intel_path_offers_no_mesh_shaders() {
+        assert!(offers_mesh_shaders(true, false, false));
+        assert!(!offers_mesh_shaders(true, false, true));
+        assert!(!offers_mesh_shaders(true, true, false));
+        assert!(!offers_mesh_shaders(false, false, false));
     }
 
     #[test]
