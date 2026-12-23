@@ -174,7 +174,7 @@ Horizon's downloads hold no NVIDIA binary, header or SDK file. The game's side, 
 
 Not implemented: anisotropic filtering (wgpu needs linear magnification for it, which blurs close blocks).
 
-**Exclusive Fullscreen** sets the display to the picked mode, or keeps the desktop's with none picked. It is borderless on Wayland, whose windows can't set a mode, and on a Mac whenever the mode is the desktop's own: a Retina display lists that size only as its 1x mode, and switching to it left the game in part of the screen ([#16768](https://github.com/horizon-rust/horizon/issues/16768)).
+**Exclusive Fullscreen** sets the display to the picked mode, or the desktop's size with none picked. It is borderless on Wayland, whose windows can't set a mode, and on a Mac whenever the mode is the desktop's own: a Retina display lists that size only as its 1x mode, and switching to it left the game in part of the screen ([#16768](https://github.com/horizon-rust/horizon/issues/16768)).
 
 ## Visibility buffer (experimental)
 
