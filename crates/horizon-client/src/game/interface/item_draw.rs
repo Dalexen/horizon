@@ -960,17 +960,18 @@ impl Game<'_> {
         }
     }
 
-    /// The flames on burning dropped items, but for those a mod hid this frame.
+    /// The flames on burning dropped items. While a mod may hide one, each one's id and vertices
+    /// (`hide_canceled_flames`).
     pub(in crate::game) fn dropped_item_flames(
         &self,
         camera: glam::DVec3,
         alpha: f64,
         view: Option<&horizon_client::gfx::JoinedFrusta>,
         out: &mut Vec<Vertex>,
-    ) {
+    ) -> Vec<(u32, std::ops::Range<usize>)> {
+        let mut drawn = Vec::new();
         for item in &self.dropped {
             if item.fire_ticks > 0
-                && !self.render_canceled(item.id)
                 && self
                     .stack_can_be_hurt_by(&item.stack, "minecraft:in_fire")
                     .unwrap_or(true)
@@ -987,6 +988,7 @@ impl Game<'_> {
                 }) {
                     continue;
                 }
+                let start = out.len();
                 horizon_client::fire_render::flames(
                     at,
                     0.25,
@@ -997,6 +999,28 @@ impl Game<'_> {
                     light,
                     out,
                 );
+                if super::native_thing_draw::pre_listened() {
+                    drawn.push((item.id, start..out.len()));
+                }
+            }
+        }
+        drawn
+    }
+
+    /// Takes the flames of the items a mod hid out of the picture. They are drawn before the
+    /// items, when that isn't known yet, and what is drawn since keeps its place: each quad
+    /// shrinks to a point.
+    pub(in crate::game) fn hide_canceled_flames(
+        &self,
+        flames: Vec<(u32, std::ops::Range<usize>)>,
+        out: &mut [Vertex],
+    ) {
+        for (id, run) in flames {
+            if self.render_canceled(id) {
+                for quad in out[run].as_chunks_mut::<4>().0 {
+                    let [first, rest @ ..] = quad;
+                    rest.iter_mut().for_each(|v| v.pos = first.pos);
+                }
             }
         }
     }

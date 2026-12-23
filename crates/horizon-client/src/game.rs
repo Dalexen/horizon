@@ -5865,11 +5865,7 @@ impl Game<'_> {
             })
         };
         laps.lap("eg_prep");
-        // Which burning items a mod hides is only known once they are drawn.
-        let item_flames_last = native_thing_draw::pre_listened();
-        if !item_flames_last {
-            self.dropped_item_flames(camera, alpha, fire_view, &mut out);
-        }
+        let item_flames = self.dropped_item_flames(camera, alpha, fire_view, &mut out);
         laps.lap("eg_fire_items");
         for stand in &self.armor_stands {
             if stand.fire_ticks > 0 && !stand.marker {
@@ -5896,10 +5892,8 @@ impl Game<'_> {
         }
         laps.lap("eg_fire_stands");
         self.joined_geometry(camera, alpha, fire_view, &mut out, additive);
+        self.hide_canceled_flames(item_flames, &mut out);
         self.mark_entity(out.len(), "minecraft:entity_flame");
-        if item_flames_last {
-            self.dropped_item_flames(camera, alpha, fire_view, &mut out);
-        }
         self.mob_flame_geometry(camera, alpha, fire_yaw, fire_view, &mut out);
         self.mark_entity(out.len(), "minecraft:leash_knot");
         self.leash_geometry(camera, alpha, &mut out);
@@ -5908,6 +5902,7 @@ impl Game<'_> {
         self.players_after_geometry(camera, alpha, &mut out);
         self.block_item_display_geometry(camera, alpha, &mut out);
         self.general_entity_geometry(camera, alpha, &mut out);
+        self.bolt_render_hooks(camera, alpha as f32, &mut out);
         laps.lap("eg_entities");
         let mut see_through = std::mem::take(&mut self.see_through_vertices);
         see_through.clear();
@@ -9488,7 +9483,7 @@ impl Game<'_> {
         let bolts = if title {
             Vec::new()
         } else {
-            self.bolt_instances(camera)
+            self.drawn_bolts(camera)
         };
         pr.lap("pr_bolts");
         let (celestial, stars) = if title {

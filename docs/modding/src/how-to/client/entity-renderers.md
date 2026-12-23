@@ -133,8 +133,9 @@ To draw an entity of any type in a screen, through its renderer, see [entities i
 To leave the game's drawing alone and only hide an entity or add to it, listen to the pair of hooks around it
 instead of registering a renderer. Mobs and players have `render_living_pre` and `render_living_post`.
 Everything that isn't living (dropped items, experience orbs, projectiles, boats, minecarts, item frames,
-paintings, displays, falling blocks, a mod's own general entity types and the rest) has `render_non_living_pre` and
-`render_non_living_post`. Armour stands and the ender dragon have neither pair yet.
+paintings, displays, falling blocks, lightning bolts, leash knots, a mod's own general entity types and the rest) has
+`render_non_living_pre` and `render_non_living_post`. Armour stands and the ender dragon have neither pair yet. Area
+effect clouds, interactions and markers draw nothing, so they aren't asked about.
 
 ```rust,ignore
 fn render_non_living_pre(&self, _: &dyn ClientHost, event: &mut RenderNonLivingPreEvent<'_>) -> Flow {
@@ -157,6 +158,7 @@ fn render_non_living_post(&self, _: &dyn ClientHost, event: &mut RenderNonLiving
 
 `event.entity` is the `EntityRenderState` above, and `event.draw` the same draw context a renderer has.
 Canceling hides all of the entity: also a renderer registered for the type, its flames, shadow, name tag and
-leash, and `render_non_living_post` isn't asked. What you draw glows, is hidden behind blocks and is ray traced as
+leash, and `render_non_living_post` isn't asked. (A mob or player canceled in `render_living_pre` keeps its
+flames and shadow.) What you draw glows, is hidden behind blocks and is ray traced as
 the entity is. The hooks are asked for each entity the frame draws, thousands of dropped items
 included, so compare `event.kind` first. With no listener the game does no work for them.

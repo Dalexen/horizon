@@ -424,6 +424,16 @@ mod tests {
         out.len()
     }
 
+    /// All the entity geometry of a frame.
+    fn whole_frame(game: &mut Game<'_>) -> Vec<Vertex> {
+        game.entity_geometry(CAMERA, 1.0, None, Vec::new(), &mut Vec::new())
+            .0
+    }
+
+    fn bytes(vertices: &[Vertex]) -> &[u8] {
+        bytemuck::cast_slice(vertices)
+    }
+
     /// A canceled boat draws only what the mod drew, casts no shadow and gets no post hook; a
     /// spruce one beside it draws as it does without the mod, with both hooks.
     #[test]
@@ -488,24 +498,173 @@ mod tests {
             game.spawn_item(stack, [0.0, 64.0, 4.0], [0.0; 3], 0)
                 .unwrap();
             game.dropped[0].fire_ticks = 100;
-            game.glowing_vertices.get_mut().clear();
-            let drawn = frame(game);
             let mut flames = Vec::new();
             game.dropped_item_flames(CAMERA, 1.0, None, &mut flames);
+            assert!(!flames.is_empty());
+            game.glowing_vertices.get_mut().clear();
+            let mut out = whole_frame(game);
             let glowing = game.glowing_vertices.get_mut().len();
             let casters = game.entity_shadow_casters(1.0).len();
-            (drawn, glowing, flames.len(), casters)
+            let item = out.split_off(flames.len()).len();
+            // The flames come first in the frame, whoever listens.
+            let shown = out.as_chunks::<4>().0.iter();
+            let shown = shown.filter(|quad| quad[0].pos != quad[2].pos).count();
+            assert!(shown == 0 || bytes(&out) == bytes(&flames));
+            (item, glowing, shown != 0, casters)
         };
-        let mut plain = (0, 0, 0, 0);
-        with_client_game(|game| plain = item_frame(game));
-        let (item, _, flames, casters) = plain;
-        assert!(item != 0 && flames != 0 && casters == 1, "{plain:?}");
+        let mut item = 0;
+        with_client_game(|game| {
+            item = item_frame(game).0;
+            assert_eq!(item_frame(game), (item, 0, true, 1));
+        });
+        assert_ne!(item, 0);
         let both = item + 2 * QUAD;
         with_hider("", |game| {
-            assert_eq!(item_frame(game), (both, both, flames, 1))
+            assert_eq!(item_frame(game), (both, both, true, 1))
         });
         with_hider("minecraft:item", |game| {
-            assert_eq!(item_frame(game), (QUAD, QUAD, 0, 0));
+            assert_eq!(item_frame(game), (QUAD, QUAD, false, 0));
         });
+    }
+
+    /// A pig and an oak boat on leads from one fence knot, and a lightning bolt.
+    fn leads_and_bolt(game: &mut Game<'_>) {
+        use horizon_client::mobs::{Mob, leash::Holder};
+        let fence = [0, 64, 6];
+        boats(game, &["oak"], 4.0);
+        game.boats
+            .update(0, |boat| boat.leash = Some(Holder::Knot(fence)));
+        let kind = game.res.mob_types()["minecraft:pig"].clone();
+        let at = horizon_core::geometry::Vec3::new(2.0, 64.0, 4.0);
+        let mut pig = Mob::new(90, kind, at, 0.0);
+        pig.extra.leash = Some(Holder::Knot(fence));
+        game.mobs.clear();
+        game.mobs.push(pig);
+        game.remote_knots.insert(91, fence);
+        game.bolts.clear();
+        game.spawn_remote_bolt(92, [0.5, 64.0, 8.5]);
+    }
+
+    /// Lightning, which has a pass of its own, a fence knot, and a boat's lead can be hidden.
+    #[test]
+    #[ignore = "daily"]
+    fn a_mod_hides_lightning_a_knot_and_a_boats_lead() {
+        let lead_frame = |game: &mut Game<'_>| {
+            leads_and_bolt(game);
+            whole_frame(game);
+            let mut leads = Vec::new();
+            game.leash_geometry(CAMERA, 1.0, &mut leads);
+            (leads.len(), game.drawn_bolts(CAMERA).len())
+        };
+        let mut plain = 0;
+        with_client_game(|game| {
+            let (leads, bolts) = lead_frame(game);
+            assert_eq!(bolts, 1);
+            plain = leads;
+        });
+        // A knot is a box: six quads. The boat and the pig hang on one rope each.
+        let knot = 6 * QUAD;
+        let rope = (plain - knot) / 2;
+        assert_ne!(rope, 0);
+        with_hider("minecraft:lightning_bolt", |game| {
+            assert_eq!(lead_frame(game), (plain + 2 * QUAD, 0));
+        });
+        with_hider("minecraft:leash_knot", |game| {
+            assert_eq!(lead_frame(game), (2 * rope + QUAD, 1));
+        });
+        with_hider("minecraft:oak_boat", |game| {
+            assert_eq!(lead_frame(game), (rope + knot + 2 * QUAD, 1));
+        });
+    }
+
+    /// Every entity type of the game that isn't a mob, sent by a server, is asked about when it is
+    /// drawn, but for those the hook's documentation names.
+    #[test]
+    #[ignore = "daily"]
+    fn every_type_that_is_not_living_is_asked_about() {
+        use crate::game::native_client_session::tests::logged_client;
+        use horizon_client::items::ItemStack;
+        use horizon_protocol::entity_data::Value;
+        use horizon_protocol::packets::play::{self, Clientbound as C};
+        let mut kinds = Vec::new();
+        let log = with_hider("", |game| {
+            let _server = logged_client(game);
+            leads_and_bolt(game);
+            game.boats.clear();
+            game.bolts.clear();
+            let (own, builtin) = {
+                let remote = game.remote.as_ref().unwrap();
+                (remote.entity_id, remote.builtin.clone())
+            };
+            let names = horizon_protocol::adapter::pinned_ids::entity_type::NAMES;
+            kinds = names
+                .iter()
+                .copied()
+                .filter(|kind| !game.res.mob_types().contains_key(*kind))
+                .collect();
+            let types = builtin.get("minecraft:entity_type").unwrap();
+            // Ten apart: a dragon's parts take the eight ids after its own.
+            for (id, kind) in (200..).step_by(10).zip(&kinds) {
+                if *kind == "minecraft:player" {
+                    continue;
+                }
+                game.handle_packet(C::AddEntity(play::AddEntity {
+                    id,
+                    uuid: id as u128,
+                    kind: types.id(kind).unwrap(),
+                    position: [0.5, 64.0, 6.5],
+                    velocity: [0.0; 3],
+                    pitch: 0,
+                    yaw: 0,
+                    head_yaw: 0,
+                    data: match *kind {
+                        // The state of a stone block.
+                        "minecraft:falling_block" => 1,
+                        "minecraft:fishing_bobber" => own,
+                        _ => 0,
+                    },
+                }))
+                .unwrap();
+                let shows = match *kind {
+                    "minecraft:item" => (8, 7, {
+                        let stack = ItemStack::new("minecraft:diamond", 1);
+                        Value::Item(game.to_network(&Some(stack)))
+                    }),
+                    "minecraft:text_display" => (
+                        23,
+                        5,
+                        Value::Text(horizon_core::nbt::Tag::String("Text".into())),
+                    ),
+                    _ => continue,
+                };
+                let values = vec![shows];
+                game.handle_packet(C::SetEntityData(play::SetEntityData { id, values }))
+                    .unwrap();
+            }
+            game.fangs.list.for_each_mut(|fangs| fangs.started = true);
+            whole_frame(game);
+        });
+        let asked = |hook: &str, kind: &str| {
+            let line = format!("{hook} {kind}");
+            log.iter()
+                .any(|l| *l == line || l.starts_with(&format!("{line} ")))
+        };
+        let left_out: Vec<_> = (kinds.iter().copied())
+            .filter(|kind| !asked("pre", kind) || !asked("post", kind))
+            .collect();
+        assert_eq!(
+            left_out,
+            [
+                // Nothing is drawn for these three.
+                "minecraft:area_effect_cloud",
+                // Living, with neither pair of hooks yet.
+                "minecraft:armor_stand",
+                "minecraft:ender_dragon",
+                "minecraft:interaction",
+                "minecraft:marker",
+                // `render_player_pre`.
+                "minecraft:player",
+            ]
+        );
     }
 }
