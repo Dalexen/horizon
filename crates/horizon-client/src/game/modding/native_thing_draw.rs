@@ -642,6 +642,8 @@ mod tests {
                     .unwrap();
             }
             game.fangs.list.for_each_mut(|fangs| fangs.started = true);
+            // A display shows what it was sent from its next tick on.
+            game.tick_text_displays();
             whole_frame(game);
         });
         let asked = |hook: &str, kind: &str| {
