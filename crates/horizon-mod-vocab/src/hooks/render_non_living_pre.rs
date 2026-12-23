@@ -1,4 +1,4 @@
-//! The `render_entity_pre` hook: declarations the mod API generator reads (see `hooks/mod.rs`).
+//! The `render_non_living_pre` hook: declarations the mod API generator reads (see `hooks/mod.rs`).
 
 pub trait Hooks {
     /// Before an entity that isn't living is drawn: once a frame for each dropped item, experience
@@ -12,13 +12,14 @@ pub trait Hooks {
     /// `register_entity_render_state_modifiers`; a dropped item's stack is in `entity.item`. `draw`
     /// starts at the entity's interpolated position, in blocks, not turned (as a registered
     /// renderer's does: turn it by `entity.yaw`), with the helpers block entities draw with
-    /// (`cube`, `quad`, `block`, `item`, `model_part`); what it draws is kept.
+    /// (`cube`, `quad`, `block`, `item`, `model_part`) and its `entity_transform`. What it draws is
+    /// kept, as a part of the entity: hidden behind blocks, glowing and ray traced as the entity is.
     ///
-    /// Cancel to skip the entity's own drawing this frame, that of a renderer a mod
-    /// registered for its type (`register_entity_renderers`), the flames on it and its
-    /// `render_entity_post`. A mod drawing a model of its own draws it here and cancels. What
-    /// other passes draw stays: its shadow, its name tag, its leash and a bobber's line. The
-    /// entity itself is untouched: it still ticks, collides and can be picked.
+    /// Cancel to skip all of the entity's drawing this frame: its model or the renderer a mod
+    /// registered for its type (`register_entity_renderers`), its glowing outline, flames, shadow,
+    /// name tag, leash and fishing line, and its `render_non_living_post`. A mod drawing a model of
+    /// its own draws it here and cancels. The entity itself is untouched: it still ticks, collides
+    /// and can be picked.
     ///
     /// Asked for every such entity in view, which can be thousands of dropped items: return early
     /// on `kind` for the types you don't handle. With no listener nothing is built for it.
@@ -30,5 +31,5 @@ pub trait Hooks {
         out = "canceled",
         neoforge = "none (vanilla EntityRenderDispatcher.submit; Java mods mix into it)"
     )]
-    fn render_entity_pre();
+    fn render_non_living_pre();
 }

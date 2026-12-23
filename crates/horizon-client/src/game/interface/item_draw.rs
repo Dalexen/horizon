@@ -960,6 +960,47 @@ impl Game<'_> {
         }
     }
 
+    /// The flames on burning dropped items, but for those a mod hid this frame.
+    pub(in crate::game) fn dropped_item_flames(
+        &self,
+        camera: glam::DVec3,
+        alpha: f64,
+        view: Option<&horizon_client::gfx::JoinedFrusta>,
+        out: &mut Vec<Vertex>,
+    ) {
+        for item in &self.dropped {
+            if item.fire_ticks > 0
+                && !self.render_canceled(item.id)
+                && self
+                    .stack_can_be_hurt_by(&item.stack, "minecraft:in_fire")
+                    .unwrap_or(true)
+            {
+                let at = item.previous.lerp(item.position, alpha);
+                let light = self.world.light(
+                    at.x.floor() as i32,
+                    at.y.floor() as i32,
+                    at.z.floor() as i32,
+                );
+                let at = [at.x, at.y, at.z];
+                if view.is_some_and(|view| {
+                    !horizon_client::fire_render::in_view(view, camera, at, 0.25, 0.25)
+                }) {
+                    continue;
+                }
+                horizon_client::fire_render::flames(
+                    at,
+                    0.25,
+                    0.25,
+                    camera,
+                    self.fire_yaw(),
+                    &self.gui.atlas.sprites,
+                    light,
+                    out,
+                );
+            }
+        }
+    }
+
     pub(super) fn pickup_item_geometry(
         &self,
         camera: glam::DVec3,
@@ -1052,21 +1093,26 @@ impl Game<'_> {
                         at[2],
                     ]
                     .map(|c| c.floor() as i32);
-                    let mut thing = super::native_thing_draw::Thing::new(
+                    super::native_thing_draw::Thing::new(
                         item.id,
                         "minecraft:item",
-                        glam::DVec3::from_array(at),
-                        item.age as f32,
                         partial,
+                        super::entity_culling::at(item.previous),
+                        super::entity_culling::at(item.position),
                     )
-                    .facing(item.rotation[0], item.rotation[1])
-                    .lit(item.render_light(self.world.light(x, y, z)));
-                    thing.item = Some(item_render_state(item, partial));
-                    thing
+                    .turned(None, item.rotation)
+                    .aged(item.age as f32)
+                    .lit(item.render_light(self.world.light(x, y, z)))
+                    // Whether the item itself is hidden is only known once its model is resolved.
+                    .culled(EntityCullDecision::CheckVertices)
+                    .outlined(self.thing_outline(item.id, "minecraft:item"))
+                    .item(item_render_state(item, partial))
                 })
             {
                 return;
             }
+            // Past what a mod drew before it, which is culled and outlined on its own.
+            let entity_start = out.len();
             if entity && let Some(resolved) = renderer.as_ref().filter(|r| !r.is_failed()) {
                 // The box decision, as a frame's route takes before its renderer: no model
                 // is resolved for an item a mod draws, so its bounds are the fallback

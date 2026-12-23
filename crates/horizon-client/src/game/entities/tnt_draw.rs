@@ -96,12 +96,15 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     t.id,
                     "minecraft:tnt",
-                    feet + camera,
-                    t.ticks as f32,
                     alpha as f32,
+                    super::entity_culling::at(t.previous),
+                    super::entity_culling::at(t.position),
                 )
-                .facing(t.rotation[0], t.rotation[1])
+                .turned(None, t.rotation)
+                .aged(t.ticks as f32)
                 .lit(packed)
+                .seen(sight.camera)
+                .in_run()
             }) {
                 return;
             }

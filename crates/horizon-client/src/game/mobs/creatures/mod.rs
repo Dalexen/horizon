@@ -4101,8 +4101,7 @@ impl Game<'_> {
                             let name = self.res.facts().get(old).name.clone();
                             self.pending
                                 .record_from(&self.world, pos, &block_entity, &name);
-                        } else if let Some(tag) =
-                            crate::game::spill::saved_entity(&self.world, pos)
+                        } else if let Some(tag) = crate::game::spill::saved_entity(&self.world, pos)
                         {
                             self.pending.record_saved(pos, &tag);
                         }
@@ -10125,18 +10124,20 @@ impl Game<'_> {
             ];
             self.mark_object_motion(out.len(), a.id);
             if !self.mod_entity_pre(camera, out, || {
-                let partial = alpha as f32;
                 super::native_thing_draw::Thing::new(
                     a.id,
                     a.entity_type(),
-                    glam::DVec3::from_array(at),
-                    a.age as f32,
-                    partial,
+                    alpha as f32,
+                    super::entity_culling::at(a.previous),
+                    super::entity_culling::at(a.position),
                 )
-                .facing(
-                    a.previous_yaw
-                        + horizon_client::mobs::living::wrap(a.yaw - a.previous_yaw) * partial,
-                    a.previous_pitch + partial * (a.pitch - a.previous_pitch),
+                .turned(Some([a.previous_yaw, a.previous_pitch]), [a.yaw, a.pitch])
+                .aged(a.age as f32)
+                .lit(self.projectile_light(a, at, alpha).1)
+                .outlined(
+                    (a.id != 0)
+                        .then(|| self.thing_outline(a.id, a.entity_type()))
+                        .flatten(),
                 )
             }) {
                 return;
@@ -10163,6 +10164,27 @@ impl Game<'_> {
         }
     }
 
+    /// The light a projectile is drawn in: the level's at its light probe, and that packed with
+    /// its type's own block light.
+    fn projectile_light(&self, a: &Projectile, at: [f64; 3], alpha: f64) -> (u8, u32) {
+        // EntityRenderer.getPackedLightCoords: the block its light probe
+        // (the eye) is in, at the position this frame draws rather than
+        // this tick's, and not the one under its feet.
+        let light = self.world.light(
+            at[0].floor() as i32,
+            a.light_probe_y(alpha).floor() as i32,
+            at[2].floor() as i32,
+        );
+        let mut packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
+        // EntityRenderer.getBlockLightLevel: a shulker bullet and anything
+        // on fire are drawn at 15 block light (the fireball renderers'
+        // own override); the sky light stays the level's.
+        if let Some(block) = a.block_light_override() {
+            packed = (packed & 0xFF) | (u32::from(block) * 16) << 8;
+        }
+        (light, packed)
+    }
+
     fn projectile_geometry(
         &self,
         camera: glam::DVec3,
@@ -10182,21 +10204,7 @@ impl Game<'_> {
                 self.lit_entity(start..out.len());
                 return;
             }
-            // EntityRenderer.getPackedLightCoords: the block its light probe
-            // (the eye) is in, at the position this frame draws rather than
-            // this tick's, and not the one under its feet.
-            let light = self.world.light(
-                at[0].floor() as i32,
-                a.light_probe_y(alpha).floor() as i32,
-                at[2].floor() as i32,
-            );
-            let mut packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
-            // EntityRenderer.getBlockLightLevel: a shulker bullet and anything
-            // on fire are drawn at 15 block light (the fireball renderers'
-            // own override); the sky light stays the level's.
-            if let Some(block) = a.block_light_override() {
-                packed = (packed & 0xFF) | (u32::from(block) * 16) << 8;
-            }
+            let (light, packed) = self.projectile_light(a, at, alpha);
             if a.is_arrow() {
                 let Some(model) = self.arrow_model.as_ref() else {
                     return;

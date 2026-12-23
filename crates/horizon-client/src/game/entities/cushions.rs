@@ -818,14 +818,17 @@ impl Game<'_> {
                 return;
             }
             if !self.mod_entity_pre(camera, out, || {
+                let at = super::entity_culling::at(c.position);
                 super::native_thing_draw::Thing::new(
                     c.id,
                     "minecraft:cushion",
-                    super::entity_culling::at(c.position),
-                    0.0,
-                    1.0,
+                    self.frame_partial_ticks().0,
+                    at,
+                    at,
                 )
-                .facing(c.yaw, 0.0)
+                .turned(None, [c.yaw, 0.0])
+                .culled(culling)
+                .in_run()
             }) {
                 return;
             }

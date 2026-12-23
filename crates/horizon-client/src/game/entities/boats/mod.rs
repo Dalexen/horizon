@@ -1923,17 +1923,10 @@ impl Game<'_> {
             if !self.mod_entity_pre(camera, out, || {
                 sprite.clear();
                 b.write_entity_type(sprite);
-                super::native_thing_draw::Thing::new(
-                    b.id,
-                    sprite,
-                    previous.lerp(position, alpha),
-                    b.tick_count as f32,
-                    a,
-                )
-                .facing(
-                    b.previous_yaw + (b.yaw - b.previous_yaw) * a,
-                    b.previous_pitch + (b.pitch - b.previous_pitch) * a,
-                )
+                super::native_thing_draw::Thing::new(b.id, sprite, a, previous, position)
+                    .turned(Some([b.previous_yaw, b.previous_pitch]), [b.yaw, b.pitch])
+                    .aged(b.tick_count as f32)
+                    .culled(culling)
             }) {
                 return;
             }

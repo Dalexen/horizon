@@ -2561,11 +2561,14 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     c.id,
                     c.kind.id(),
-                    glam::DVec3::new(x, y, z) + offset,
-                    0.0,
                     a,
+                    super::entity_culling::at(c.previous),
+                    super::entity_culling::at(c.position),
                 )
-                .facing(yaw, pitch)
+                .drawn_at(glam::DVec3::new(x, y, z) + offset)
+                .turned(None, [yaw, pitch])
+                .aged(c.tick_count as f32)
+                .culled(culling)
             }) {
                 return;
             }

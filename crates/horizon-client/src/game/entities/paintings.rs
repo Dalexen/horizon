@@ -695,17 +695,18 @@ impl Game<'_> {
             }
             self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(p.id));
             if !self.mod_entity_pre(camera, out, || {
+                let at = (lo + hi) / 2.0;
+                let yaw = (-p.step()[0] as f32).atan2(p.step()[2] as f32).to_degrees();
                 super::native_thing_draw::Thing::new(
                     p.id,
                     "minecraft:painting",
-                    (lo + hi) / 2.0,
-                    0.0,
-                    1.0,
+                    self.frame_partial_ticks().0,
+                    at,
+                    at,
                 )
-                .facing(
-                    (-p.step()[0] as f32).atan2(p.step()[2] as f32).to_degrees(),
-                    0.0,
-                )
+                .turned(None, [yaw, 0.0])
+                .culled(culling)
+                .in_run()
             }) {
                 return;
             }

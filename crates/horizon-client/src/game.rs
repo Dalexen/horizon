@@ -5854,31 +5854,10 @@ impl Game<'_> {
             })
         };
         laps.lap("eg_prep");
-        for item in &self.dropped {
-            if item.fire_ticks > 0
-                && self
-                    .stack_can_be_hurt_by(&item.stack, "minecraft:in_fire")
-                    .unwrap_or(true)
-            {
-                let at = item.previous.lerp(item.position, alpha);
-                if !fire_visible([at.x, at.y, at.z], 0.25, 0.25) {
-                    continue;
-                }
-                horizon_client::fire_render::flames(
-                    [at.x, at.y, at.z],
-                    0.25,
-                    0.25,
-                    camera,
-                    fire_yaw,
-                    &self.gui.atlas.sprites,
-                    self.world.light(
-                        at.x.floor() as i32,
-                        at.y.floor() as i32,
-                        at.z.floor() as i32,
-                    ),
-                    &mut out,
-                );
-            }
+        // Which burning items a mod hides is only known once they are drawn.
+        let item_flames_last = native_thing_draw::pre_listened();
+        if !item_flames_last {
+            self.dropped_item_flames(camera, alpha, fire_view, &mut out);
         }
         laps.lap("eg_fire_items");
         for stand in &self.armor_stands {
@@ -5907,6 +5886,9 @@ impl Game<'_> {
         laps.lap("eg_fire_stands");
         self.joined_geometry(camera, alpha, fire_view, &mut out, additive);
         self.mark_entity(out.len(), "minecraft:entity_flame");
+        if item_flames_last {
+            self.dropped_item_flames(camera, alpha, fire_view, &mut out);
+        }
         self.mob_flame_geometry(camera, alpha, fire_yaw, fire_view, &mut out);
         self.mark_entity(out.len(), "minecraft:leash_knot");
         self.leash_geometry(camera, alpha, &mut out);

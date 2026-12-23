@@ -1,2 +1,0 @@
-# The render_entity_pre and render_entity_post test boots a client Game with prepared resources.
-horizon-client game::native_thing_draw::tests::a_mod_hides_one_type_of_boat lib daily resources

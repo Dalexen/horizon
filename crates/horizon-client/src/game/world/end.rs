@@ -1750,11 +1750,12 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     crystal.id,
                     "minecraft:end_crystal",
-                    feet,
-                    crystal.time as f32,
                     partial,
+                    feet,
+                    feet,
                 )
-                .facing(crystal.rotation[0], crystal.rotation[1])
+                .turned(None, crystal.rotation)
+                .aged(crystal.time as f32)
             }) {
                 return;
             }
@@ -1999,10 +2000,11 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     eye.id,
                     "minecraft:eye_of_ender",
-                    p,
-                    eye.life as f32,
                     alpha as f32,
+                    eye.previous,
+                    eye.position,
                 )
+                .aged(eye.life as f32)
                 .lit(light)
             }) {
                 return;

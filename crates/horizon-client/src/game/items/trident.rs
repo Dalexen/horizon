@@ -1467,11 +1467,13 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     t.id,
                     "minecraft:trident",
-                    glam::DVec3::from_array(at),
-                    t.life as f32,
                     alpha as f32,
+                    super::entity_culling::at(t.previous),
+                    super::entity_culling::at(t.position),
                 )
-                .facing(t.yaw, t.pitch)
+                .turned(None, [t.yaw, t.pitch])
+                .aged(t.age as f32)
+                .seen(sight.camera)
             }) {
                 return;
             }

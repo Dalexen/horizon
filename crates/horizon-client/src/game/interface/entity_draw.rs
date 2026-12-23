@@ -18,7 +18,7 @@ pub(super) struct Scratch {
 /// only if populated. Each call consumes a whole prefix through `until`, returning
 /// the first unconsumed stamp. No bound just reads the initial head.
 fn family<'a, T: Joined, F: FnMut(&'a T, &mut Vec<Vertex>)>(
-    post: &'a dyn Fn(&mut Vec<Vertex>),
+    post: Option<&'a dyn Fn(&mut Vec<Vertex>)>,
     rows: &'a [T],
     prepare: impl FnOnce() -> F,
 ) -> impl FnMut(Option<JoinSeq>, &mut Vec<Vertex>) -> JoinSeq {
@@ -36,10 +36,10 @@ fn family<'a, T: Joined, F: FnMut(&'a T, &mut Vec<Vertex>)>(
 /// Keep batch readers only while their family owns the stream. Between runs
 /// other renderers must be able to populate the same display-context cache.
 ///
-/// `post` runs after each entity: the mods' `render_entity_post`, for the kinds whose drawer asks
-/// `render_entity_pre`.
+/// `post` runs after each entity: the mods' `render_non_living_post`, when one listens, for the
+/// kinds whose drawer asks `render_non_living_pre`.
 fn family_with_state<'a, T: Joined, S, F: FnMut(&'a T, &mut Vec<Vertex>, &mut S)>(
-    post: &'a dyn Fn(&mut Vec<Vertex>),
+    post: Option<&'a dyn Fn(&mut Vec<Vertex>)>,
     mut rows: &'a [T],
     open: impl Fn() -> S,
     prepare: impl FnOnce() -> F,
@@ -57,7 +57,9 @@ fn family_with_state<'a, T: Joined, S, F: FnMut(&'a T, &mut Vec<Vertex>, &mut S)
                     return join;
                 }
                 draw(entity, out, &mut state);
-                post(out);
+                if let Some(post) = post {
+                    post(out);
+                }
                 rows = rest;
             }
         }
@@ -130,7 +132,9 @@ impl Game<'_> {
             // Mob setup also resets the visible counter on frames with no mobs.
             let mobs = self.mob_geometry(camera, alpha);
             let bobber = std::cell::LazyCell::new(|| self.fishing_geometry(camera, alpha));
-            let post = &|out: &mut Vec<Vertex>| self.mod_entity_post(camera, out);
+            let post = |out: &mut Vec<Vertex>| self.mod_entity_post(camera, out);
+            let post =
+                super::native_thing_draw::post_listened().then_some(&post as &dyn Fn(&mut Vec<_>));
             self.submit_runs(
                 [
                     &mut family(post, &self.mobs, || mobs),
@@ -215,7 +219,10 @@ impl Game<'_> {
                         self.thrown_potion_geometry(camera, alpha)
                     }),
                     &mut family(post, &self.fangs.list, || {
-                        self.lit("minecraft:evoker_fangs", self.fangs_geometry(camera, alpha))
+                        self.lit(
+                            "minecraft:evoker_fangs",
+                            self.fangs_geometry(camera, alpha, true),
+                        )
                     }),
                     &mut family(post, &self.ominous_spawners, || {
                         self.ominous_item_spawner_geometry(camera, alpha)
@@ -321,21 +328,23 @@ impl Game<'_> {
             let Some((_, tint)) = self.falling_block_face_sprite(f.state) else {
                 return;
             };
+            let light = self.world.light(x, y + 1, z);
+            let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
             self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(f.id));
             if !self.mod_entity_pre(camera, out, || {
                 super::native_thing_draw::Thing::new(
                     f.id,
                     "minecraft:falling_block",
-                    super::entity_culling::at(f.previous)
-                        .lerp(super::entity_culling::at(f.position), alpha),
-                    f.age as f32,
                     alpha as f32,
+                    super::entity_culling::at(f.previous),
+                    super::entity_culling::at(f.position),
                 )
+                .turned(None, f.rotation)
+                .aged(f.age as f32)
+                .lit(packed)
             }) {
                 return;
             }
-            let light = self.world.light(x, y + 1, z);
-            let packed = (u32::from(light >> 4) * 16) | ((u32::from(light & 15) * 16) << 8);
             let start = out.len();
             self.mark_entity(start, "minecraft:falling_block");
             self.falling_model_vertices(f.state, f.start_pos, o, packed, out);

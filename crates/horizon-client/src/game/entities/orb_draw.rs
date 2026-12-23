@@ -85,11 +85,12 @@ impl Game<'_> {
                     super::native_thing_draw::Thing::new(
                         o.id,
                         "minecraft:experience_orb",
-                        at.into(),
-                        o.ticks as f32,
                         partial,
+                        previous.into(),
+                        position.into(),
                     )
-                    .facing(o.rotation[0], o.rotation[1])
+                    .turned(None, o.rotation)
+                    .aged(o.ticks as f32)
                     .lit(packed)
                 })
             {

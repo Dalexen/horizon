@@ -366,16 +366,25 @@ impl Game<'_> {
                     continue;
                 }
                 let light = Self::display_light(&self.world, &d, position);
+                // The outline color comes from the latest metadata, outside the interpolated pose.
+                let outline = || {
+                    seen.camera
+                        .then(|| self.display_outline(*id as u32, kind, display.data.glow_color))
+                        .flatten()
+                };
                 if !self.mod_entity_pre(camera, out, || {
                     super::native_thing_draw::Thing::new(
                         *id as u32,
                         kind,
-                        position,
-                        display.age as f32,
                         partial as f32,
+                        display.previous,
+                        display.position,
                     )
-                    .facing(rotation[0], rotation[1])
+                    .turned(Some(display.old_rotation), display.rotation)
+                    .aged(display.age as f32)
                     .lit(light)
+                    .seen(seen.camera)
+                    .outlined(outline())
                 }) {
                     continue;
                 }
@@ -426,11 +435,8 @@ impl Game<'_> {
                     self.submit_item_world(&state, pose, light, out);
                     self.lit_item(item_start..out.len(), self.posed_vertices());
                 }
-                // The outline color comes from the latest metadata, outside the interpolated pose.
-                if seen.camera
-                    && start != out.len()
-                    && let Some(rgb) =
-                        self.display_outline(*id as u32, kind, display.data.glow_color)
+                if start != out.len()
+                    && let Some(rgb) = outline()
                 {
                     self.mark_outline(&out[start..], rgb);
                 }
@@ -512,11 +518,12 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     *id as u32,
                     "minecraft:text_display",
-                    position,
-                    display.age as f32,
                     partial as f32,
+                    display.previous,
+                    display.position,
                 )
-                .facing(rotation[0], rotation[1])
+                .turned(Some(display.old_rotation), display.rotation)
+                .aged(display.age as f32)
                 .lit(light)
             }) {
                 continue;

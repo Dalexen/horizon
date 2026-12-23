@@ -133,11 +133,11 @@ To draw an entity of any type in a screen, through its renderer, see [entities i
 To leave the game's drawing alone and only hide an entity or add to it, listen to the pair of hooks around it
 instead of registering a renderer. Mobs and players have `render_living_pre` and `render_living_post`.
 Everything that isn't living (dropped items, experience orbs, projectiles, boats, minecarts, item frames,
-paintings, displays, falling blocks, a mod's own general entity types and the rest) has `render_entity_pre` and
-`render_entity_post`. Armour stands and the ender dragon have neither pair yet.
+paintings, displays, falling blocks, a mod's own general entity types and the rest) has `render_non_living_pre` and
+`render_non_living_post`. Armour stands and the ender dragon have neither pair yet.
 
 ```rust,ignore
-fn render_entity_pre(&self, _: &dyn ClientHost, event: &mut RenderEntityPreEvent<'_>) -> Flow {
+fn render_non_living_pre(&self, _: &dyn ClientHost, event: &mut RenderNonLivingPreEvent<'_>) -> Flow {
     match event.kind {
         // Hidden this frame, from this player only: it still ticks, collides and can be picked up.
         "minecraft:item" if self.hide_drops() => Flow::Cancel,
@@ -145,7 +145,7 @@ fn render_entity_pre(&self, _: &dyn ClientHost, event: &mut RenderEntityPreEvent
     }
 }
 
-fn render_entity_post(&self, _: &dyn ClientHost, event: &mut RenderEntityPostEvent<'_>) {
+fn render_non_living_post(&self, _: &dyn ClientHost, event: &mut RenderNonLivingPostEvent<'_>) {
     if event.kind == "minecraft:oak_boat" {
         // The pose starts at the boat, not turned: face the way it does.
         event.draw.rotate_about([0.0, 1.0, 0.0], -event.entity.yaw, [0.0; 3]);
@@ -156,6 +156,7 @@ fn render_entity_post(&self, _: &dyn ClientHost, event: &mut RenderEntityPostEve
 ```
 
 `event.entity` is the `EntityRenderState` above, and `event.draw` the same draw context a renderer has.
-Canceling also skips a renderer registered for the type and `render_entity_post`; the entity's shadow, name tag
-and leash still draw. The hooks are asked for each entity the frame draws, thousands of dropped items
+Canceling hides all of the entity: also a renderer registered for the type, its flames, shadow, name tag and
+leash, and `render_non_living_post` isn't asked. What you draw glows, is hidden behind blocks and is ray traced as
+the entity is. The hooks are asked for each entity the frame draws, thousands of dropped items
 included, so compare `event.kind` first. With no listener the game does no work for them.

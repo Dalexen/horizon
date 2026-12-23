@@ -1,11 +1,11 @@
 use super::*;
 
-pub(super) struct RenderEntityHooks;
-impl RenderEntityHooks {
-    pub(super) fn render_entity_pre(
+pub(super) struct RenderNonLivingHooks;
+impl RenderNonLivingHooks {
+    pub(super) fn render_non_living_pre(
         &self,
         _: &dyn mod_api::ClientHost,
-        event: &mut mod_api::RenderEntityPreEvent<'_>,
+        event: &mut mod_api::RenderNonLivingPreEvent<'_>,
     ) -> mod_api::Flow {
         event.draw.set_light(event.entity.id);
         if event.kind == "minecraft:oak_boat" {
@@ -14,10 +14,10 @@ impl RenderEntityHooks {
             mod_api::Flow::Continue
         }
     }
-    pub(super) fn render_entity_post(
+    pub(super) fn render_non_living_post(
         &self,
         _: &dyn mod_api::ClientHost,
-        event: &mut mod_api::RenderEntityPostEvent<'_>,
+        event: &mut mod_api::RenderNonLivingPostEvent<'_>,
     ) {
         event.draw.set_light(event.entity.id + 1);
     }
@@ -54,9 +54,9 @@ fn a_wasm_mod_hides_an_entity_and_draws_beside_another() {
     .into();
     for (kind, hidden) in [("minecraft:oak_boat", true), ("minecraft:item", false)] {
         let mut draw = Draw(0);
-        let flow = module.render_entity_pre(
+        let flow = module.render_non_living_pre(
             &Client,
-            &mut mod_api::RenderEntityPreEvent {
+            &mut mod_api::RenderNonLivingPreEvent {
                 kind,
                 entity: &entity,
                 draw: &mut draw,
@@ -67,9 +67,9 @@ fn a_wasm_mod_hides_an_entity_and_draws_beside_another() {
         assert_eq!(draw.0, 7);
     }
     let mut draw = Draw(0);
-    module.render_entity_post(
+    module.render_non_living_post(
         &Client,
-        &mut mod_api::RenderEntityPostEvent {
+        &mut mod_api::RenderNonLivingPostEvent {
             kind: "minecraft:item",
             entity: &entity,
             draw: &mut draw,

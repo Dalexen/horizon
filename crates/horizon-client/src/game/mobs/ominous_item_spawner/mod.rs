@@ -272,10 +272,11 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     s.id,
                     "minecraft:ominous_item_spawner",
-                    at,
-                    s.tick_count as f32,
                     alpha as f32,
+                    at,
+                    at,
                 )
+                .aged(s.tick_count as f32)
                 .lit(vertex_light(0xFF))
             }) {
                 return;

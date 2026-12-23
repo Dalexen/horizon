@@ -475,18 +475,13 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(
                     row.id,
                     catalog.key(row.type_slot),
-                    at_d,
-                    row.age as f32,
                     partial,
+                    super::entity_culling::at(row.previous),
+                    super::entity_culling::at(row.position),
                 )
-                .facing(
-                    row.previous_rotation[0]
-                        + horizon_client::mobs::living::wrap(
-                            row.rotation[0] - row.previous_rotation[0],
-                        ) * partial,
-                    row.previous_rotation[1]
-                        + partial * (row.rotation[1] - row.previous_rotation[1]),
-                )
+                .turned(Some(row.previous_rotation), row.rotation)
+                .aged(row.age as f32)
+                .culled(culling)
             }) {
                 continue;
             }
