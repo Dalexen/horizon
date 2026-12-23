@@ -817,6 +817,13 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            // `EntityRenderer.getPackedLightCoords` probes at the eye height.
+            let l = self.world.light(
+                c.position.x.floor() as i32,
+                (c.position.y + 0.2125).floor() as i32,
+                c.position.z.floor() as i32,
+            );
+            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
             if !self.mod_entity_pre(camera, out, || {
                 let at = super::entity_culling::at(c.position);
                 super::native_thing_draw::Thing::new(
@@ -827,6 +834,7 @@ impl Game<'_> {
                     at,
                 )
                 .turned(None, [c.yaw, 0.0])
+                .lit(packed)
                 .culled(culling)
                 .in_run()
             }) {
@@ -838,13 +846,6 @@ impl Game<'_> {
                 * glam::Mat4::from_rotation_y((180.0 - snap_yaw(c.yaw)).to_radians())
                 * glam::Mat4::from_rotation_x(std::f32::consts::PI)
                 * glam::Mat4::from_translation(glam::Vec3::new(0.0, -0.25, 0.0));
-            // `EntityRenderer.getPackedLightCoords` probes at the eye height.
-            let l = self.world.light(
-                c.position.x.floor() as i32,
-                (c.position.y + 0.2125).floor() as i32,
-                c.position.z.floor() as i32,
-            );
-            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
             horizon_client::mobs::render::draw(
                 model,
                 base,

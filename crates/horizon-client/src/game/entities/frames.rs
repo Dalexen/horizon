@@ -1105,7 +1105,6 @@ impl Game<'_> {
                     None,
                     [visual_rotation_y_degrees(f), -90.0 * f.step()[1] as f32],
                 )
-                .aged(f.check_interval as f32)
                 .lit(frame_packed)
                 .culled(culling)
             }) {

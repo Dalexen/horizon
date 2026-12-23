@@ -15,7 +15,9 @@ use super::entity_culling::EntityCullDecision;
 use super::{Game, native_block_entity_draw::BlockEntityDraw};
 use glam::{DVec3, Mat4};
 use horizon_client::{block_entity_render::diffuse_lights, mesher::Vertex};
-use mod_api::{EntityRenderState, EntityTransform, HookId, ItemRenderState};
+use mod_api::{
+    EntityRenderState, EntityRenderStateValues, EntityTransform, HookId, ItemRenderState,
+};
 use std::cell::{Cell, RefCell};
 
 /// What a drawer knows of the entity it is about to draw.
@@ -141,6 +143,9 @@ thread_local! {
     static LISTENED: Cell<(bool, bool)> = const { Cell::new((false, false)) };
     /// The entity being drawn on this thread, while a mod listens to `render_non_living_post`.
     static DRAWN: RefCell<Option<Drawn>> = const { RefCell::new(None) };
+    /// The id of the last entity a hook was asked about, and what the mods' render-state modifiers
+    /// made for it, for its registered renderer.
+    static VALUES: RefCell<Option<(u32, EntityRenderStateValues)>> = const { RefCell::new(None) };
 }
 
 /// Asks once a frame which of the two hooks have listeners (`native_mob_draw`).
@@ -150,6 +155,15 @@ pub(super) fn begin_entity_frame() {
         mod_api::__private::listened(HookId::RenderNonLivingPost),
     ));
     DRAWN.set(None);
+    VALUES.set(None);
+}
+
+/// The modifiers' values for entity `id`, while it is the one being drawn between the hooks.
+pub(super) fn values_of(id: u32) -> Option<EntityRenderStateValues> {
+    VALUES.with_borrow(|values| {
+        let (of, values) = values.as_ref()?;
+        (*of == id).then(|| values.clone())
+    })
 }
 
 pub(in crate::game) fn pre_listened() -> bool {
@@ -201,8 +215,12 @@ impl Game<'_> {
             values: Default::default(),
         }
         .into();
-        if let Some(entity) = entity {
+        VALUES.set(None);
+        if let Some(entity) = entity
+            && super::native_entity_render_state_modifiers::enabled()
+        {
             super::native_entity_render_state_modifiers::apply(self, entity, kind, &mut state);
+            VALUES.set(Some((id, state.values.clone())));
         }
         if pre_listened() {
             let mut canceled = false;

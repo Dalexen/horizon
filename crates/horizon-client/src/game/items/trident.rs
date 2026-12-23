@@ -1485,6 +1485,9 @@ impl Game<'_> {
                 )
                 .turned(None, [t.yaw, t.pitch])
                 .aged(t.age as f32)
+                .lit(horizon_client::block_entity_render::vertex_light(
+                    self.trident_light(t),
+                ))
                 .seen(sight.camera)
             }) {
                 return;
@@ -1516,6 +1519,14 @@ impl Game<'_> {
         self.mark_motion(out.len(), 0);
     }
 
+    fn trident_light(&self, t: &ThrownTrident) -> u8 {
+        self.world.light(
+            t.position.x.floor() as i32,
+            t.position.y.floor() as i32,
+            t.position.z.floor() as i32,
+        )
+    }
+
     fn draw_tridents(
         &self,
         camera: glam::DVec3,
@@ -1544,11 +1555,7 @@ impl Game<'_> {
             let base = glam::Mat4::from_translation(p.as_vec3())
                 * glam::Mat4::from_rotation_y((t.yaw - 90.0).to_radians())
                 * glam::Mat4::from_rotation_z((t.pitch + 90.0).to_radians());
-            let l = self.world.light(
-                t.position.x.floor() as i32,
-                t.position.y.floor() as i32,
-                t.position.z.floor() as i32,
-            );
+            let l = self.trident_light(t);
             if t.fire_ticks > 0 && seen {
                 // The flames face the camera, turned round in the front view.
                 let fire_yaw =

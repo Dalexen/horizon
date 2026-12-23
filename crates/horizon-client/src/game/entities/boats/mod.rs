@@ -1919,6 +1919,12 @@ impl Game<'_> {
             if culling.hides_entity() {
                 return;
             }
+            let l = self.world.light(
+                b.position.x.floor() as i32,
+                (b.position.y + 0.3).floor() as i32,
+                b.position.z.floor() as i32,
+            );
+            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
             self.mark_motion(out.len(), Self::MOTION_OBJECT | u64::from(b.id));
             if !self.mod_entity_pre(camera, out, || {
                 sprite.clear();
@@ -1926,6 +1932,7 @@ impl Game<'_> {
                 super::native_thing_draw::Thing::new(b.id, sprite, a, previous, position)
                     .turned(Some([b.previous_yaw, b.previous_pitch]), [b.yaw, b.pitch])
                     .aged(b.tick_count as f32)
+                    .lit(packed)
                     .culled(culling)
             }) {
                 return;
@@ -2001,12 +2008,6 @@ impl Game<'_> {
                     pose[4] = PI - pose[4];
                 }
             }
-            let l = self.world.light(
-                b.position.x.floor() as i32,
-                (b.position.y + 0.3).floor() as i32,
-                b.position.z.floor() as i32,
-            );
-            let packed = (u32::from(l >> 4) * 16) | ((u32::from(l & 15) * 16) << 8);
             horizon_client::mobs::render::draw(
                 model,
                 base,

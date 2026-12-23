@@ -9104,8 +9104,7 @@ impl Game<'_> {
             sky.lightning_flash = true;
         }
         pr.lap("pr_environment");
-        let mut lines = self.fishing_line(alpha, size);
-        let fishing_end = lines.len();
+        let mut lines = Vec::new();
         let visuals = if self.title.is_none() {
             self.native_frame_visuals(alpha, &mut lines)
         } else {
@@ -9481,6 +9480,10 @@ impl Game<'_> {
             // be drawn over the title (#8192). Its models stay stored.
             self.skin_frame.get_mut().clear_draws();
         }
+        // After the entities: a mod may have hidden a bobber, and its line with it.
+        let fishing = self.fishing_line(alpha, size);
+        let fishing_end = fishing.len();
+        lines.splice(0..0, fishing);
         pr.lap("pr_entities");
         let bolts = if title {
             Vec::new()
