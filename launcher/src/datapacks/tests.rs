@@ -142,10 +142,10 @@ fn a_failed_add_takes_the_pack_back_out() {
             ("data/g/function/a.mcfunction", "say hi"),
         ],
     );
-    let settings = world.join("datapacks.json");
-    fs::set_permissions(&settings, fs::Permissions::from_mode(0o444)).unwrap();
+    fs::write(world.join("session.lock"), "").unwrap();
+    fs::set_permissions(&world, fs::Permissions::from_mode(0o555)).unwrap();
     let result = add(&world, &drops.join("Gone.zip"));
-    fs::set_permissions(&settings, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::set_permissions(&world, fs::Permissions::from_mode(0o755)).unwrap();
     assert!(
         result.is_err(),
         "the selection cannot be written: {result:?}"
@@ -192,10 +192,25 @@ fn a_pack_disabled_in_level_dat_lists_as_off_and_forget_clears_it() {
     .unwrap();
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gz.write_all(&bytes).unwrap();
-    fs::write(world.join("level.dat"), gz.finish().unwrap()).unwrap();
+    let saved = gz.finish().unwrap();
+    fs::write(world.join("level.dat"), &saved).unwrap();
     assert!(!list(&world)[0].enabled);
+    // An open world's level.dat is the game's to write.
+    let open = worlds::lock_world(&world).unwrap();
+    forget(&world, "folder pack").unwrap();
+    assert_eq!(fs::read(world.join("level.dat")).unwrap(), saved);
+    drop(open);
+    // Whoever has the old file open still reads all of it: it is replaced, never emptied.
+    #[cfg(unix)]
+    let mut before = fs::File::open(world.join("level.dat")).unwrap();
     forget(&world, "folder pack").unwrap();
     assert!(list(&world)[0].enabled);
+    #[cfg(unix)]
+    {
+        let mut read = Vec::new();
+        before.read_to_end(&mut read).unwrap();
+        assert_eq!(read, saved);
+    }
     assert!(!world.join("datapacks.json").exists());
     fs::remove_dir_all(&root).unwrap();
 }
