@@ -2814,7 +2814,9 @@ impl Game<'_> {
         )?
         .with_feature_seed_salt(feature_seed_salt)
         .with_structure_seed_salt(structure_seed_salt)
-        .with_session_lock(lock);
+        // Keep the original guard until safe mode has saved or rolled back, even
+        // if preparation drops the request or the prepared world on error.
+        .with_session_lock(lock.clone());
         request.initial_packs = initial_packs;
         drop(before_world_step);
         let prepared = self.prepare_world_and_rules(request)?;
@@ -2836,6 +2838,7 @@ impl Game<'_> {
         if let Some(safe_mode) = safe_mode {
             safe_mode.keep(self);
         }
+        drop(lock);
         // Two mods take over one vanilla root and no `command-override` line picks one.
         let conflicts = self.native_commands.conflicts();
         if !conflicts.is_empty() {

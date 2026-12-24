@@ -1926,7 +1926,10 @@ mod upgrade_tests {
         upgrade_world_with(&base, &progress).unwrap();
         assert!(progress.is_file_fixing());
         assert!(SessionLock::acquire(&base).is_err());
+        let rollback = lock.clone();
         drop(lock);
+        assert!(SessionLock::acquire(&base).is_err());
+        drop(rollback);
         assert!(SessionLock::acquire(&base).is_ok());
         let _ = fs::remove_dir_all(&base);
     }
