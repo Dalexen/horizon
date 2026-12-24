@@ -956,8 +956,12 @@ impl RegionFile {
     /// its region first whether it was saved.
     ///
     /// A reader that comes in between finds the chunks just written, as it
-    /// would after the sync. For the region's one writer only: a write, clear
-    /// or sync by anyone else fails until this returns (`syncing`).
+    /// would after the sync. If the disk then refuses them, the region drops
+    /// them and answers with the last ones it has on the disk again: whoever
+    /// wrote them keeps them until this succeeds, and answers with them first
+    /// (`SaveDir`'s pending records). For the region's one writer only: a
+    /// write, clear or sync by anyone else fails until this returns
+    /// (`syncing`).
     pub fn sync_shared(region: &Mutex<Self>) -> io::Result<()> {
         let lock = || region.lock().unwrap_or_else(PoisonError::into_inner);
         Self::commit(lock(), |mut held| {
