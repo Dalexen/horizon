@@ -552,7 +552,10 @@ impl Loading {
                 match self.receiver.try_recv() {
                     Ok(LoaderMsg::Ui(gui, root, source)) => self.set_ui(gui, root, source),
                     Ok(LoaderMsg::Done(mut result)) => {
-                        if let (Ok(loaded), Some(renderer)) = (&mut result, &self.renderer) {
+                        // Not for a generation that `restart_menu_resources` replaces.
+                        if !self.menu.reload_packs
+                            && let (Ok(loaded), Some(renderer)) = (&mut result, &self.renderer)
+                        {
                             loaded.upload_textures(renderer);
                         }
                         self.loaded = Some(result);
@@ -1609,6 +1612,10 @@ impl Loading {
             return Ok(());
         }
         if let Some(Ok(loaded)) = &mut self.loaded {
+            // Dropping an upload waits for it: the menu draws on until it is done.
+            if (loaded.renderer_upload.as_ref()).is_some_and(|upload| !upload.is_finished()) {
+                return Ok(());
+            }
             if let Some(loader) = &loaded.rest_loader
                 && !loader.ready()?
             {
