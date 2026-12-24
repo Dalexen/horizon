@@ -9124,6 +9124,8 @@ pub fn {f}("
         lock.try_lock().unwrap();
         assert!(sweep_copy_partials(&parent, "26.3", process_alive));
         assert!(running.exists());
+        // A parallel fork may still hold its pre-exec copy of the descriptor, and so the lock.
+        lock.unlock().unwrap();
         drop(lock);
         assert!(!sweep_copy_partials(&parent, "26.3", process_alive));
         assert!(!running.exists());
@@ -9135,6 +9137,7 @@ pub fn {f}("
         held_orphan.try_lock().unwrap();
         assert!(sweep_copy_partials(&parent, "26.3", process_alive));
         assert!(orphan_lock.exists());
+        held_orphan.unlock().unwrap();
         drop(held_orphan);
         assert!(!sweep_copy_partials(&parent, "26.3", process_alive));
         assert!(!orphan_lock.exists());
