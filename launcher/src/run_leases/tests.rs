@@ -214,7 +214,7 @@ fn routed_lifetime(stop: bool) {
             .spawn()
             .unwrap(),
     );
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    let deadline = std::time::Instant::now() + super::ANSWER + std::time::Duration::from_secs(5);
     while !data.join("routed-ready").exists() {
         assert!(
             std::time::Instant::now() < deadline,

@@ -321,6 +321,13 @@ pub(crate) fn snapshot(command: &mut Command) {
     );
 }
 
+/// How long a game may take to answer the launcher. macOS checks all of a new program before its
+/// first start: about 3 s for the game's 220 MB on a fast Mac, over 10 s on a busy one. A game
+/// that ends instead is noticed at once.
+#[cfg(unix)]
+const ANSWER: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(target_os = "macos") { 60 } else { 10 });
+
 /// Unix holder owns the wrapped program; Windows retains its existing launch path.
 pub(crate) fn spawn(command: &mut Command, piped: bool) -> std::io::Result<std::process::Child> {
     spawn_inner(command, piped).map_err(|error| {
@@ -509,7 +516,7 @@ fn spawn_inner(command: &mut Command, piped: bool) -> std::io::Result<std::proce
                     holder_command,
                     &marker,
                     &prepared,
-                    std::time::Instant::now() + std::time::Duration::from_secs(10),
+                    std::time::Instant::now() + ANSWER,
                 )? {
                     holder::Started::Holder { child } => Ok(child),
                     holder::Started::Legacy(mut legacy) => {

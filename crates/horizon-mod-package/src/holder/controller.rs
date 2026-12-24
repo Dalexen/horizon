@@ -118,7 +118,7 @@ pub fn launch(
         ENV,
         serde_json::to_string(marker).map_err(io::Error::other)?,
     );
-    let child = holder.spawn().map_err(|error| {
+    let mut child = holder.spawn().map_err(|error| {
         io::Error::new(
             error.kind(),
             format!(
@@ -128,7 +128,7 @@ pub fn launch(
         )
     })?;
     let handshake = (|| {
-        let stream = endpoint.accept(deadline)?;
+        let stream = endpoint.accept_while(deadline, || still_running(&mut child))?;
         let channel =
             Channel::authenticate(stream, marker, true, deadline)?.send(&prepared.request)?;
         let (channel, reply) = channel.receive::<Reply>()?;
@@ -145,6 +145,17 @@ pub fn launch(
         return Err(error);
     }
     Ok(Started::Holder { child })
+}
+
+/// An error once `child` has ended: it can't answer any more.
+fn still_running(child: &mut Child) -> io::Result<()> {
+    match child.try_wait()? {
+        None => Ok(()),
+        Some(status) => Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            format!("the game ended before it answered ({status})"),
+        )),
+    }
 }
 
 // Only the launch path polls within the remaining budget. The background owner only waits:
