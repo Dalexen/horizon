@@ -99,10 +99,20 @@ pub enum Started {
     Holder { child: Child },
 }
 pub fn launch(
+    holder: Command,
+    marker: &Marker,
+    prepared: &Prepared,
+    deadline: Instant,
+) -> io::Result<Started> {
+    launch_while(holder, marker, prepared, deadline, || Ok(()))
+}
+/// [`launch`], which also gives up the holder with `waiting`'s error, asked until it connects.
+pub fn launch_while(
     mut holder: Command,
     marker: &Marker,
     prepared: &Prepared,
     deadline: Instant,
+    mut waiting: impl FnMut() -> io::Result<()>,
 ) -> io::Result<Started> {
     if cfg!(windows) || !capable(Path::new(holder.get_program()))? {
         return Ok(Started::Legacy(prepared.request.program.command()?));
@@ -128,7 +138,10 @@ pub fn launch(
         )
     })?;
     let handshake = (|| {
-        let stream = endpoint.accept_while(deadline, || still_running(&mut child))?;
+        let stream = endpoint.accept_while(deadline, || {
+            still_running(&mut child)?;
+            waiting()
+        })?;
         let channel =
             Channel::authenticate(stream, marker, true, deadline)?.send(&prepared.request)?;
         let (channel, reply) = channel.receive::<Reply>()?;

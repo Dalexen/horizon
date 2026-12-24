@@ -1,6 +1,7 @@
 //! Shared tree-lock primitives. Persistent files are lock inodes, never busy markers.
 use crate::native_cache::{Error, LockMode, Release};
 use cap_std::fs::Dir;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fs, path::Path, process::Command, sync::Arc};
 
 pub(crate) const SOURCE: &str = "HORIZON_RUNTIME_SOURCE";
@@ -328,9 +329,17 @@ pub(crate) fn snapshot(command: &mut Command) {
 const ANSWER: std::time::Duration =
     std::time::Duration::from_secs(if cfg!(target_os = "macos") { 60 } else { 10 });
 
-/// Unix holder owns the wrapped program; Windows retains its existing launch path.
-pub(crate) fn spawn(command: &mut Command, piped: bool) -> std::io::Result<std::process::Child> {
-    spawn_inner(command, piped).map_err(|error| {
+/// Unix holder owns the wrapped program; Windows retains its existing launch path. Once `stop` is
+/// set, a game that has not answered yet is given up (`ErrorKind::Interrupted`).
+pub(crate) fn spawn(
+    command: &mut Command,
+    piped: bool,
+    stop: Option<&AtomicBool>,
+) -> std::io::Result<std::process::Child> {
+    spawn_inner(command, piped, stop).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::Interrupted && stopped(stop) {
+            return error;
+        }
         match write_launch_failure(&crate::backend::data_dir().join("logs"), command, &error) {
             Ok(path) => std::io::Error::new(
                 error.kind(),
@@ -440,9 +449,17 @@ fn record_launch_path(file: &mut fs::File, role: &str, path: &Path) -> std::io::
     }
 }
 
-fn spawn_inner(command: &mut Command, piped: bool) -> std::io::Result<std::process::Child> {
+fn stopped(stop: Option<&AtomicBool>) -> bool {
+    stop.is_some_and(|stop| stop.load(Ordering::Relaxed))
+}
+
+fn spawn_inner(
+    command: &mut Command,
+    piped: bool,
+    stop: Option<&AtomicBool>,
+) -> std::io::Result<std::process::Child> {
     #[cfg(not(unix))]
-    let _ = piped;
+    let _ = (piped, stop);
     #[cfg(unix)]
     {
         use horizon_platform::mod_package::{holder, selection::LaunchArguments};
@@ -512,11 +529,15 @@ fn spawn_inner(command: &mut Command, piped: bool) -> std::io::Result<std::proce
                     use std::os::unix::process::CommandExt;
                     holder_command.process_group(0);
                 }
-                return match holder::launch(
+                return match holder::launch_while(
                     holder_command,
                     &marker,
                     &prepared,
                     std::time::Instant::now() + ANSWER,
+                    || match stopped(stop) {
+                        true => Err(std::io::ErrorKind::Interrupted.into()),
+                        false => Ok(()),
+                    },
                 )? {
                     holder::Started::Holder { child } => Ok(child),
                     holder::Started::Legacy(mut legacy) => {
