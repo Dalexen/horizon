@@ -9754,16 +9754,14 @@ pub fn {f}("
             fs::write(&script, body).unwrap();
             fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
             let started = Instant::now();
-            let version = launcher_version_within(
-                &script,
-                Duration::from_millis(500),
-                Duration::from_secs(3),
-            );
+            // macOS checks a new script before its first start, which takes half a second.
+            let version =
+                launcher_version_within(&script, Duration::from_secs(2), Duration::from_secs(3));
             (version, started.elapsed())
         };
-        // Ends at once; its output closes 1 s later, after the 0.5 s limit but well within the
+        // Ends at once; its output closes 2.5 s later, after the 2 s limit but well within the
         // 3 s grace.
-        let (version, _) = run("1");
+        let (version, _) = run("2.5");
         assert_eq!(version.as_deref(), Some("0.2.109-mirror.4"));
         // Its output stays open for 10 s: given up after the grace.
         let (version, took) = run("10");

@@ -35,20 +35,23 @@ pub(super) fn actor() -> PathBuf {
 impl Scene {
     fn new(native: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(unix)]
         let name = {
             use std::os::unix::ffi::OsStringExt;
             OsString::from_vec(vec![110, 255])
         };
-        // macOS refuses a file name that isn't UTF-8.
-        #[cfg(target_os = "macos")]
-        let name = OsString::from("n");
         #[cfg(windows)]
         let name = {
             use std::os::windows::ffi::OsStringExt;
             OsString::from_wide(&[110, 0xd800])
         };
-        let path = root.path().canonicalize().unwrap().join(&name);
+        let mut path = root.path().canonicalize().unwrap();
+        // macOS refuses a file name that isn't UTF-8.
+        path.push(if cfg!(target_os = "macos") {
+            "n".as_ref()
+        } else {
+            name.as_os_str()
+        });
         #[cfg(unix)]
         let path = path.join("long-launcher-home-".repeat(8));
         fs::create_dir_all(&path).unwrap();

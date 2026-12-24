@@ -135,8 +135,11 @@ def run_one(program, test, folder, timeout):
         finally:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass  # the group is gone (macOS answers EPERM when only ended processes are left in it)
+            except ProcessLookupError:
+                pass  # the group is gone
+            except PermissionError:  # macOS answers so for a group with only ended processes left in it
+                if process.poll() is None:
+                    raise
             process.wait()
         output.seek(0)
         text = output.read(OUTPUT_BYTES).decode("utf-8", errors="replace")

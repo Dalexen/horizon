@@ -1182,7 +1182,12 @@ async fn poisoned_partial_fails_checksum_cleanly_and_is_discarded() {
         }
         cancel.store(true, Relaxed);
     };
-    let (first, _) = tokio::join!(engine.download(&artifact, &cancel), stop);
+    let download = engine.download(&artifact, &cancel);
+    tokio::pin!(download);
+    let first = tokio::select! {
+        first = &mut download => first,
+        () = stop => download.await,
+    };
     assert_eq!(first.unwrap_err(), CANCELLED);
     let mut bytes = fs::read(&partial.data).await.unwrap();
     assert!(!bytes.is_empty());
