@@ -11,9 +11,7 @@ static SAVES: AtomicU32 = AtomicU32::new(0);
 /// place. A file that already has this text is left alone. A link stays one, and the file it names
 /// keeps its permissions, owner and group.
 ///
-/// Where a file can't be put beside this one or take its place (a folder closed to new files, a file
-/// with a second name or mounted by itself, on Windows one that another program has open), it is
-/// written in place.
+/// If the file cannot be replaced atomically, report the error and keep the old contents.
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(());
@@ -26,47 +24,49 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
     };
     let target = match fs::canonicalize(path) {
         Ok(target) => target,
-        // A link to a file that isn't there yet.
-        Err(_) if path.is_symlink() => return fs::write(path, text),
-        Err(_) => path.to_owned(),
-    };
-    if replace(&target, old.as_ref(), text)? {
-        return Ok(());
-    }
-    fs::write(path, text)
-}
-
-/// Whether `target` was replaced. An error is one that writing in place would meet too, after it had
-/// emptied the file.
-fn replace(target: &Path, old: Option<&Metadata>, text: &str) -> io::Result<bool> {
-    let beside = target.with_file_name(beside_name(SAVES.fetch_add(1, Ordering::Relaxed)));
-    // One that a killed game left. A link that waits here is not followed.
-    let _ = fs::remove_file(&beside);
-    let file = match File::create_new(&beside) {
-        Ok(file) => file,
-        Err(e) if matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => {
-            return Err(e);
+        Err(e) if e.kind() == ErrorKind::NotFound && old.is_none() => {
+            // Stage a dangling link's first save beside its destination too.
+            match fs::read_link(path) {
+                Ok(link) => {
+                    let target = path.with_file_name(link);
+                    if target.is_symlink() {
+                        return Err(e);
+                    }
+                    target
+                }
+                Err(err) if err.kind() == ErrorKind::NotFound => path.to_owned(),
+                Err(err) => return Err(err),
+            }
         }
-        Err(_) => return Ok(false),
+        Err(e) => return Err(e),
     };
-    let replaced = fill(file, old, text).map(|alike| alike && fs::rename(&beside, target).is_ok());
-    if !matches!(replaced, Ok(true)) {
-        let _ = fs::remove_file(&beside);
+    // Never delete an existing sibling, even if a previous process used the same PID.
+    for _ in 0..128 {
+        let beside = target.with_file_name(beside_name(SAVES.fetch_add(1, Ordering::Relaxed)));
+        let file = match File::create_new(&beside) {
+            Ok(file) => file,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let result = fill(file, old.as_ref(), text).and_then(|()| fs::rename(&beside, &target));
+        if result.is_err() {
+            let _ = fs::remove_file(&beside);
+        }
+        return result;
     }
-    replaced
+    Err(ErrorKind::AlreadyExists.into())
 }
 
 fn beside_name(save: u32) -> String {
     format!(".horizon-settings.{}.{save}.new", std::process::id())
 }
 
-/// Writes the new file, or answers false if it can't stand for the `old` one.
-fn fill(mut file: File, old: Option<&Metadata>, text: &str) -> io::Result<bool> {
-    if let Some(old) = old
-        && !(can_stand_for(old, &file.metadata()?)
-            && file.set_permissions(old.permissions()).is_ok())
-    {
-        return Ok(false);
+fn fill(mut file: File, old: Option<&Metadata>, text: &str) -> io::Result<()> {
+    if let Some(old) = old {
+        if !can_stand_for(old, &file.metadata()?) {
+            return Err(io::Error::other("cannot replace shared settings file"));
+        }
+        file.set_permissions(old.permissions())?;
     }
     file.write_all(text.as_bytes())?;
     // On a Mac `sync_all` also empties the drive's own cache: 20 ms a file, on the game's thread.
@@ -74,7 +74,7 @@ fn fill(mut file: File, old: Option<&Metadata>, text: &str) -> io::Result<bool> 
     rustix::fs::fsync(&file)?;
     #[cfg(not(unix))]
     file.sync_all()?;
-    Ok(true)
+    Ok(())
 }
 
 /// A file with a second name would keep the old text under that one.
@@ -131,14 +131,21 @@ mod tests {
         assert_eq!(fs::metadata(&file).unwrap().ino(), saved.ino());
 
         fs::set_permissions(&shared, Permissions::from_mode(0o500)).unwrap();
-        write(&link, "fov:1.0\n").unwrap();
+        let result = write(&link, "fov:1.0\n");
         fs::set_permissions(&shared, Permissions::from_mode(0o700)).unwrap();
-        assert_eq!(fs::read_to_string(&file).unwrap(), "fov:1.0\n");
+        assert_eq!(
+            fs::read_to_string(&file).unwrap(),
+            if result.is_ok() {
+                "fov:1.0\n"
+            } else {
+                "fov:0.75\n"
+            }
+        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
-    fn a_save_follows_a_second_name_but_no_link_left_beside_the_file() {
+    fn a_save_preserves_shared_files_and_unrelated_links() {
         let dir = scratch("names");
         let (file, second, other) = (dir.join("a.txt"), dir.join("b.txt"), dir.join("other"));
         fs::write(&file, "fov:0.5\n").unwrap();
@@ -153,8 +160,9 @@ mod tests {
         assert_eq!(fs::read_to_string(&other).unwrap(), "not a setting");
 
         fs::hard_link(&file, &second).unwrap();
-        write(&file, "fov:1.0\n").unwrap();
-        assert_eq!(fs::read_to_string(&second).unwrap(), "fov:1.0\n");
+        write(&file, "fov:1.0\n").unwrap_err();
+        assert_eq!(fs::read_to_string(&second).unwrap(), "fov:0.75\n");
+        assert_eq!(fs::metadata(&file).unwrap().nlink(), 2);
         fs::remove_dir_all(&dir).unwrap();
     }
 }
