@@ -551,7 +551,10 @@ impl Loading {
             loop {
                 match self.receiver.try_recv() {
                     Ok(LoaderMsg::Ui(gui, root, source)) => self.set_ui(gui, root, source),
-                    Ok(LoaderMsg::Done(result)) => {
+                    Ok(LoaderMsg::Done(mut result)) => {
+                        if let (Ok(loaded), Some(renderer)) = (&mut result, &self.renderer) {
+                            loaded.upload_textures(renderer);
+                        }
                         self.loaded = Some(result);
                         self.delivered = true;
                         break;
