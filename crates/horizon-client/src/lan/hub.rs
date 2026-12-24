@@ -1176,6 +1176,14 @@ impl Hub {
             (Some(own), Some(ring)) if own.max != ring.max => self.far = Some(ring.sibling()),
             _ => {}
         }
+        // The distances a running server was given (`config set`, the management protocol, a mod): the
+        // region's players are told, as `PlayerList.setViewDistance` tells every player.
+        if self.config.view_distance != from.config.view_distance {
+            self.set_view_distance(from.config.view_distance);
+        }
+        if self.config.simulation_distance != from.config.simulation_distance {
+            self.set_simulation_distance(from.config.simulation_distance);
+        }
         // A proxy's hand-overs: the server's settings and stop, and the same table of expected players, so a
         // region exports and releases the players it holds (`player-export`, `player-release`).
         match (&mut self.transfers, &from.transfers) {
