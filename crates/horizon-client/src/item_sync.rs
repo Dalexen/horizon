@@ -792,6 +792,20 @@ fn components_tag(s: &Stack, builtin: &Builtin, synced: &Dynamic) -> Option<Tag>
                 };
                 tag
             }
+            // `UseEffects`: how much using the stack slows its player, whom this client moves.
+            Component::Raw(bytes) if *kind == component::USE_EFFECTS => {
+                let Some(effects) = use_effects_tag(bytes) else {
+                    continue;
+                };
+                effects
+            }
+            // How charged an attack with the stack has to be before this client sends it.
+            Component::Raw(bytes) if *kind == component::MINIMUM_ATTACK_CHARGE => {
+                let Ok(charge) = <[u8; 4]>::try_from(bytes.as_slice()) else {
+                    continue;
+                };
+                Tag::Float(u32::from_be_bytes(charge))
+            }
             // Read past, not decoded: the item keeps its prototype's value.
             Component::Raw(_) => continue,
             // Trim materials and patterns are synced registries, as enchantments are.
@@ -1029,7 +1043,8 @@ fn components_tag(s: &Stack, builtin: &Builtin, synced: &Dynamic) -> Option<Tag>
             // `tooltip_style` must not fall back to the item's default, and
             // `golden_sword[!minecraft:tool]` must not pose an aggressive
             // piglin as holding a melee weapon. A disc without
-            // `jukebox_playable` must not show its default song.
+            // `jukebox_playable` must not show its default song, and a spear
+            // without `minimum_attack_charge` attacks at once.
             if matches!(
                 *id,
                 component::DEATH_PROTECTION
@@ -1041,6 +1056,8 @@ fn components_tag(s: &Stack, builtin: &Builtin, synced: &Dynamic) -> Option<Tag>
                     | component::CONSUMABLE
                     | component::FOOD
                     | component::USE_COOLDOWN
+                    | component::USE_EFFECTS
+                    | component::MINIMUM_ATTACK_CHARGE
             ) && let Some(name) = name(*id)
             {
                 map.insert(
@@ -1247,6 +1264,25 @@ fn tool_tag(bytes: &[u8], builtin: &Builtin) -> Option<Tag> {
     }
     (r.remaining() == 0).then_some(())?;
     Some(Tag::compound(tool))
+}
+
+/// `UseEffects.STREAM_CODEC` as its codec saves it, each field left out at its default.
+fn use_effects_tag(bytes: &[u8]) -> Option<Tag> {
+    let mut r = Reader::new(bytes);
+    let (can_sprint, interact_vibrations) = (r.bool().ok()?, r.bool().ok()?);
+    let speed = r.f32().ok()?;
+    (r.remaining() == 0).then_some(())?;
+    let mut effects = Vec::new();
+    if can_sprint {
+        effects.push(("can_sprint", Tag::Byte(1)));
+    }
+    if !interact_vibrations {
+        effects.push(("interact_vibrations", Tag::Byte(0)));
+    }
+    if speed != 0.2 {
+        effects.push(("speed_multiplier", Tag::Float(speed.to_bits())));
+    }
+    Some(Tag::compound(effects))
 }
 
 /// `ItemAttributeModifiers.STREAM_CODEC` as its codec saves it: a list of
@@ -2397,6 +2433,45 @@ mod tests {
         assert_eq!(field("hitbox_margin"), Some(Tag::Float(0.5f32.to_bits())));
         assert_eq!(field("min_attack_momentum"), None);
         assert_eq!(field("max_attack_momentum"), None);
+    }
+
+    /// What a server's own item asks of its player's movement and attack: vanilla's bytes for
+    /// `use_effects={can_sprint:true,speed_multiplier:0.5f}` and `minimum_attack_charge=0.5f`.
+    #[test]
+    fn use_effects_and_attack_charge_are_read() {
+        use horizon_protocol::item::{Component, Stack};
+        let (effects, charge) = (component::USE_EFFECTS, component::MINIMUM_ATTACK_CHARGE);
+        let mut components = vec![String::new(); charge as usize + 1];
+        components[effects as usize] = "minecraft:use_effects".into();
+        components[charge as usize] = "minecraft:minimum_attack_charge".into();
+        let builtin = item_registries(&["minecraft:air", "minecraft:iron_spear"], components);
+        let read = |stack: &Stack| from_network(stack, &builtin, &Dynamic::default());
+        let own = |stack: &ItemStack, id: &str| stack.data()?.other(id).cloned();
+        let half = 0.5f32.to_bits();
+
+        let mut stack = Stack::new(1, 1);
+        stack.added = vec![
+            (effects, Component::Raw(vec![1, 1, 0x3f, 0, 0, 0])),
+            (charge, Component::Raw(vec![0x3f, 0, 0, 0])),
+        ];
+        let spear = read(&stack);
+        assert_eq!(
+            own(&spear, "minecraft:use_effects"),
+            Some(Tag::compound([
+                ("can_sprint", Tag::Byte(1)),
+                ("speed_multiplier", Tag::Float(half)),
+            ]))
+        );
+        assert_eq!(
+            own(&spear, "minecraft:minimum_attack_charge"),
+            Some(Tag::Float(half))
+        );
+
+        let mut stack = Stack::new(1, 1);
+        stack.removed = vec![effects, charge];
+        let bare = read(&stack);
+        assert!(own(&bare, "!minecraft:use_effects").is_some());
+        assert!(own(&bare, "!minecraft:minimum_attack_charge").is_some());
     }
 
     /// A potion with no type, a colour, a name and a custom effect keeps all
