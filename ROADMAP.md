@@ -158,7 +158,7 @@ Creating a world and joining it should be quick even on a four-thread laptop, wh
 
 <details><summary>Technical</summary>
 
-Cut the per-column generation cost (noise sampling, surface rules, aquifers) and the lock convoy on structure starts, and leave one core free for the rest of the game as vanilla does ([#1760](https://github.com/horizon-rust/horizon/issues/1760) and [#1778](https://github.com/horizon-rust/horizon/issues/1778), in review, are listed under 'Steady frames at long render distances'). Still to profile on small CPUs: the first seconds of a fresh world deliver no chunk, and fluids remesh for about a minute after loading. Measured with `tools/perf_bench.py` ([docs/benchmark.md](docs/benchmark.md), [docs/profiling.md](docs/profiling.md)).
+Left: the per-column generation cost (noise sampling, surface rules, aquifers). Done: the workers no longer queue for one structure start ([#1760](https://github.com/horizon-rust/horizon/issues/1760)), one core is left for the rest of the game as in vanilla ([#1778](https://github.com/horizon-rust/horizon/issues/1778)), and chunks load and generate while a save waits for the disk. Profiled and left as it is: the sections meshed again in the minute after loading are 3 % of those meshed while loading. Measured with `tools/perf_bench.py` ([docs/benchmark.md](docs/benchmark.md), [docs/profiling.md](docs/profiling.md)).
 
 </details>
 
