@@ -7,7 +7,9 @@ use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// The bundle's folder in a version folder.
 pub const APP: &str = "Horizon.app";
@@ -117,6 +119,26 @@ pub fn ensure(version: &Path) -> io::Result<PathBuf> {
     Ok(programs.join(PROGRAMS[0]))
 }
 
+/// Starts the game in `version` once, to ask for its launch API, so that macOS checks the program
+/// now. It does that before any new program's first start, about 2 seconds for the game, and the
+/// player's first Play would wait for it. The folder may be renamed afterwards. A game that can't
+/// start is left for Play to report.
+pub fn check_now(version: &Path) {
+    let Ok(program) = ensure(version) else { return };
+    let mut game = Command::new(program);
+    game.arg("--launch-api")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let Ok(mut game) = game.spawn() else { return };
+    let limit = Instant::now() + Duration::from_secs(60);
+    while matches!(game.try_wait(), Ok(None)) && Instant::now() < limit {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let _ = game.kill();
+    let _ = game.wait();
+}
+
 // Runtime libraries installed by the native routes, the game's and each mod's own library; keep
 // bundle discovery in one place.
 fn runtime_library(name: &str) -> bool {
@@ -195,6 +217,24 @@ mod tests {
         fs::create_dir_all(&version).unwrap();
         fs::write(version.join("horizon-client"), "unchanged signed game").unwrap();
         version
+    }
+
+    #[test]
+    fn a_new_game_is_asked_for_its_launch_api_once() {
+        use std::os::unix::fs::PermissionsExt;
+        let version = native_version("check");
+        // A game that can't be started is left for Play to report.
+        check_now(&version);
+        let game = version.join("horizon-client");
+        fs::write(&game, "#!/bin/sh\necho \"$0 $*\" >> \"$0.log\"\n").unwrap();
+        fs::set_permissions(&game, fs::Permissions::from_mode(0o755)).unwrap();
+        check_now(&version);
+        let program = ensure(&version).unwrap();
+        assert_eq!(
+            fs::read_to_string(program.with_extension("log")).unwrap(),
+            format!("{} --launch-api\n", program.display())
+        );
+        fs::remove_dir_all(version).unwrap();
     }
 
     #[test]

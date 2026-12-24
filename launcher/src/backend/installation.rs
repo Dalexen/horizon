@@ -177,6 +177,8 @@ pub(crate) fn install_as(
         )
         .map_err(|e| e.to_string())?;
     }
+    #[cfg(target_os = "macos")]
+    crate::game_app::check_now(&top);
     let target = version_dir(tag);
     // No build copies the folder while it is replaced. The old folder is moved aside whole and
     // back if the new one can't go in: a folder half removed (Windows stops at a held file) is
