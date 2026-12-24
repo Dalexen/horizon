@@ -739,8 +739,9 @@ def copy_world(source, target):
     if os.name == 'nt':
         shutil.copytree(source, target, symlinks=True)
     else:
+        clone = ['-ca'] if sys.platform == 'darwin' else ['-a', '--reflink=auto']
         try:
-            subprocess.run(['cp', '-a', '--reflink=auto', str(source), str(target)], check=True)
+            subprocess.run(['cp', *clone, str(source), str(target)], check=True)
         except FileNotFoundError:
             shutil.copytree(source, target, symlinks=True)
     (target / 'session.lock').unlink(missing_ok=True)
