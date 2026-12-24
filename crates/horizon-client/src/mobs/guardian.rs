@@ -15,8 +15,14 @@ use super::{
     trader::MoveTowardsRestriction,
 };
 use crate::health::DamageLevel;
-use horizon_core::geometry::trig::Mth;
-use horizon_core::{geometry::Vec3, random::RandomSource};
+use horizon_core::{
+    geometry::{
+        Vec3,
+        trig::{self, Mth},
+    },
+    jmath,
+    random::RandomSource,
+};
 use horizon_world::move_gate::MoveGate;
 use std::f32::consts::PI;
 
@@ -186,19 +192,18 @@ pub fn move_control(m: &mut Mob) {
     let d = Vec3::new(wx - m.position.x, wy - m.position.y, wz - m.position.z);
     let length = (d.x * d.x + d.y * d.y + d.z * d.z).sqrt();
     let (xd, yd, zd) = (d.x / length, d.y / length, d.z / length);
-    let y_rot = (d.z.atan2(d.x).to_degrees() as f32) - 90.0;
+    let y_rot = (trig::atan2(d.z, d.x) * f64::from(trig::RAD_TO_DEG)) as f32 - 90.0;
     m.yaw = rotlerp(m.yaw, y_rot, 90.0);
     m.body_yaw = m.yaw;
     let target = (m.ai.mov.speed_modifier * m.movement_speed()) as f32;
     let speed = m.ai.speed + (target - m.ai.speed) * 0.125;
     m.set_speed(speed);
     let t = f64::from(m.age as i32 + m.id as i32);
-    let push = (t * 0.5).sin() * 0.05;
-    let (cos, sin) = (
-        f64::from(m.yaw.to_radians().mcos()),
-        f64::from(m.yaw.to_radians().msin()),
-    );
-    let y_push = (t * 0.75).sin() * 0.05;
+    let push = jmath::sin(t * 0.5) * 0.05;
+    // `Math.cos` and `Math.sin`, not the `Mth` table.
+    let yaw = f64::from(m.yaw * trig::DEG_TO_RAD);
+    let (cos, sin) = (jmath::cos(yaw), jmath::sin(yaw));
+    let y_push = jmath::sin(t * 0.75) * 0.05;
     m.velocity = m.velocity.add_vector(Vec3::new(
         push * cos,
         y_push * (sin + cos) * 0.25 + f64::from(speed) * yd * 0.1,

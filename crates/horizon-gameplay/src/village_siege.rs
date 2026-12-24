@@ -2,7 +2,10 @@
 //! apart near a village 32 blocks from a player standing in it.
 use crate::custom_spawner::{CustomSpawnerLevel, section, sections_to_village};
 use horizon_client::mobs::{Species, spawn_rules};
-use horizon_core::{geometry::Vec3, random::RandomSource};
+use horizon_core::{
+    geometry::{Vec3, trig::Mth},
+    random::RandomSource,
+};
 use std::collections::HashSet;
 
 /// `VillageSiege`: whether tonight is a siege, whether the spot is chosen,
@@ -143,9 +146,9 @@ pub fn try_to_setup<L: SiegeLevel + ?Sized>(l: &mut L) -> bool {
         for _ in 0..10 {
             let angle = l.parts().world.random.next_float() * std::f32::consts::TAU;
             let spot = [
-                center[0] + (angle.cos() * 32.0).floor() as i32,
+                center[0] + (angle.mcos() * 32.0).floor() as i32,
                 center[1],
-                center[2] + (angle.sin() * 32.0).floor() as i32,
+                center[2] + (angle.msin() * 32.0).floor() as i32,
             ];
             if let Some(attempted_pos) = l.find_siege_spawn_pos(&centers, spot) {
                 if l.village_siege_cancelled(player.uuid, attempted_pos) {
