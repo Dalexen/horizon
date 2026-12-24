@@ -131,16 +131,13 @@ mod tests {
         assert_eq!(fs::metadata(&file).unwrap().ino(), saved.ino());
 
         fs::set_permissions(&shared, Permissions::from_mode(0o500)).unwrap();
-        let result = write(&link, "fov:1.0\n");
+        // A privileged test process can still create files here.
+        let probe = shared.join("probe");
+        if File::create_new(&probe).is_err() {
+            write(&link, "fov:1.0\n").unwrap_err();
+            assert_eq!(fs::read_to_string(&file).unwrap(), "fov:0.75\n");
+        }
         fs::set_permissions(&shared, Permissions::from_mode(0o700)).unwrap();
-        assert_eq!(
-            fs::read_to_string(&file).unwrap(),
-            if result.is_ok() {
-                "fov:1.0\n"
-            } else {
-                "fov:0.75\n"
-            }
-        );
         fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -165,4 +162,24 @@ mod tests {
         assert_eq!(fs::metadata(&file).unwrap().nlink(), 2);
         fs::remove_dir_all(&dir).unwrap();
     }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn an_open_file_that_denies_replacement_keeps_its_contents() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let path = std::env::temp_dir().join(format!("horizon-deny-delete-{}", std::process::id()));
+    fs::write(&path, "old").unwrap();
+    // FILE_SHARE_READ | FILE_SHARE_WRITE, without FILE_SHARE_DELETE.
+    let open = File::options()
+        .read(true)
+        .share_mode(3)
+        .open(&path)
+        .unwrap();
+    write(&path, "new").unwrap_err();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+    drop(open);
+    write(&path, "new").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+    fs::remove_file(path).unwrap();
 }
