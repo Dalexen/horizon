@@ -7,6 +7,8 @@
 //! `continueDestroyBlock`, `stopDestroyBlock`).
 //!
 //! What those read and do in the world is behind [`HandWorld`].
+use crate::items::ItemStack;
+use horizon_assets::item_model::ItemModels;
 pub use mod_api::client::first_person::Hand;
 
 /// The ranged item state read by the first-person hand renderer.
@@ -487,6 +489,24 @@ impl SwingAnimation {
         kind: 1,
         duration: 6,
     };
+    /// How the arm moves with `stack`: as its `component` says, its item's
+    /// default included (`ItemStack.getAttackAnimation`, `getInteractAnimation`).
+    pub fn of(models: &ItemModels, stack: &ItemStack, component: &str) -> SwingAnimation {
+        let view = crate::item_render::stack_view_shared(stack);
+        let components = models.components_view(&view);
+        let Some(own) = components.get(component) else {
+            return Self::DEFAULT;
+        };
+        let duration = own.get("duration").and_then(serde_json::Value::as_i64);
+        SwingAnimation {
+            kind: match own.get("type").and_then(serde_json::Value::as_str) {
+                Some("none") => 0,
+                Some("stab") => 2,
+                _ => Self::DEFAULT.kind,
+            },
+            duration: duration.map_or(Self::DEFAULT.duration, |ticks| ticks as i32),
+        }
+    }
 }
 impl Default for SwingAnimation {
     fn default() -> Self {

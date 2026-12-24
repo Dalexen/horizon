@@ -352,6 +352,9 @@ impl Game<'_> {
             } else {
                 to_world * native_hooks::hand_pose_matrix(pose)
             };
+            // SwingAnimationType.NONE: the hand stays where it is.
+            let none = (self.swing.current).is_some_and(|c| c.animation.kind == 0);
+            let attack = if none { 0.0 } else { attack };
             // The main hand on its arm, the off hand on the other one.
             let left = self.settings.main_hand_left != (hand == Hand::Off);
             // A Legacy sword held up hides the off hand's shield.

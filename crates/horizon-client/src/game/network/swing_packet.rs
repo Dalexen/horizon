@@ -1,9 +1,10 @@
 use super::*;
 
 impl Game<'_> {
-    /// A locally requested swing sends Punch only when the item's Part permits it.
+    /// The swing of an attack or of a block being broken. It sends Punch only when the item's
+    /// Part permits it.
     pub(super) fn remote_swing_packet(&mut self) {
-        if self.try_swing_hand(self.hand, SwingAnimation::DEFAULT) {
+        if self.try_swing_hand(self.hand, self.attack_animation()) {
             self.send(horizon_protocol::packets::play::Serverbound::Punch(
                 horizon_protocol::packets::Empty,
             ));

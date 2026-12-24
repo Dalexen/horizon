@@ -717,7 +717,7 @@ impl Game<'_> {
                     (g.uuid, g.name.clone())
                 };
                 self.as_guest(conn, |g| {
-                    g.swing_hand(Hand::Main, SwingAnimation::DEFAULT);
+                    g.swing_hand(Hand::Main, g.attack_animation());
                     g.reset_attack_strength();
                 });
                 self.native_player_attack_cooldown_reset(player, &name);

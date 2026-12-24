@@ -33,7 +33,7 @@ impl Game<'_> {
             .canceled_swing()
         {
             if swing {
-                self.swing_hand(Hand::Main, SwingAnimation::DEFAULT);
+                self.with_hand(Hand::Main, Game::swing_arm);
             }
             self.suppress_legacy_block();
             return;
@@ -52,7 +52,9 @@ impl Game<'_> {
         );
     }
     pub(in crate::game) fn remote_use(&mut self, attempt: mod_api::InteractionAttempt) {
-        self.with_interaction_swing_scope(|game| game.remote_use_inner(attempt));
+        self.with_interaction_swing_scope(|game| {
+            game.with_use_animations(|game| game.remote_use_inner(attempt));
+        });
     }
     fn remote_start_attack_inner(&mut self) -> bool {
         if self.clicks.miss_time > 0 || self.hands_busy() {
@@ -83,8 +85,7 @@ impl Game<'_> {
             .canceled_swing()
         {
             if swing {
-                let animation = spear.map_or(SwingAnimation::DEFAULT, |k| k.attack_animation());
-                self.swing_hand(Hand::Main, animation);
+                self.swing_hand(Hand::Main, self.attack_animation());
             }
             return false;
         }
@@ -108,7 +109,7 @@ impl Game<'_> {
                 sequence: 0,
             }));
             self.hand_strength.reset_attack();
-            self.swing_hand(Hand::Main, kinetic.attack_animation());
+            self.swing_hand(Hand::Main, self.attack_animation());
             self.play_at_feet(kinetic.attack_sound);
             return true;
         }
