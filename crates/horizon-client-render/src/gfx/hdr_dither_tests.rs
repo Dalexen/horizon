@@ -258,8 +258,8 @@ fn hdr10s_dither_keeps_both_ends_exact_and_leans_to_them_in_their_last_code() {
     // the end, the signal plus that noise passes half a code only where the noise is over half
     // its range, an eighth of a triangle: so the picture's mean is an eighth of a code from the
     // end, not a third. That lean to the end, in the last code alone, is the price of keeping
-    // the end itself exact. Bound: a GPU whose `pow` is a tenth of a code off shows between 0.02
-    // and 0.32 of a code, always short of the third.
+    // the end itself exact. The bounds are for a GPU's own `pow`: a signal 0.06 of a code low shows
+    // as 0.015, as the noise shrinks with it, and one 0.08 high as 0.31, still short of the third.
     let leans = |mean: f64| (0.015..0.325).contains(&mean);
 
     // Black gets no noise: every pixel stays off.
