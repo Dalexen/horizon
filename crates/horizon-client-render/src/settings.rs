@@ -878,9 +878,12 @@ impl Settings {
             if let Err(e) = extras.save(dir) {
                 log::warn!("Horizon: {} is not saved: {e}", crate::extras::FILE);
                 // A setting that moved there from options.txt has only its old line left.
-                keep_options = fs::read(path).is_ok_and(|text| {
-                    crate::extras::Extras::in_old_options(&String::from_utf8_lossy(&text))
-                });
+                keep_options = match fs::read(path) {
+                    Ok(text) => {
+                        crate::extras::Extras::in_old_options(&String::from_utf8_lossy(&text))
+                    }
+                    Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+                };
             }
         }
         if !keep_options && let Err(e) = settings_file::write(path, &self.serialize()) {
