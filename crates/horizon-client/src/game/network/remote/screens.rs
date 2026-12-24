@@ -316,7 +316,7 @@ impl Game<'_> {
     /// Shared flag 6 of an entity on a server's client (`None` without a server).
     pub(super) fn remote_glowing_body(&self, id: u32) -> Option<bool> {
         let r = self.remote.as_ref()?;
-        Some(r.glowing.contains(&(id as i32)))
+        Some(r.entities.get(&(id as i32)).is_some_and(|t| t.glowing))
     }
     /// The profile name of another player the server sent, by entity id.
     pub(super) fn remote_player_name_body(&self, id: u32) -> Option<&str> {

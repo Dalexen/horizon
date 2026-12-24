@@ -230,6 +230,9 @@ pub(super) struct Tracked {
     /// this base, so the server's next delta still lands where it means.
     codec_base: [f64; 3],
     silent: bool,
+    /// Shared flag 6 (`Entity.isCurrentlyGlowing` on a client) of an entity that is not a mob;
+    /// mobs keep theirs in `Mob::glowing`.
+    glowing: bool,
     /// AddEntity data (for projectiles, the owner's entity id).
     spawn_data: i32,
     /// `Entity.vehicle`: the entity it rides (`SetPassengers`), whatever either one's type.
@@ -866,9 +869,6 @@ pub(super) struct Remote {
     /// players whose entity this connection has added. It outlives an entity's
     /// removal and a dimension change, as vanilla's does.
     seen_players: std::collections::HashSet<u128>,
-    /// Entities with shared flag 6 (`Entity.isCurrentlyGlowing` on a client); mobs keep
-    /// theirs in `Mob::glowing`.
-    pub(super) glowing: std::collections::HashSet<i32>,
     /// The player's own shared flag 5 (`Entity.isInvisible`) as the server last set it.
     pub(super) own_invisible: bool,
     /// The player's own shared flag 6 (`Entity.isCurrentlyGlowing` on a client) as the

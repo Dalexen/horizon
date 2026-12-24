@@ -219,6 +219,7 @@ impl Game<'_> {
                         position,
                         codec_base: position,
                         silent: false,
+                        glowing: false,
                         spawn_data: 0,
                         vehicle: None,
                         pose: mod_api::Pose::Standing,

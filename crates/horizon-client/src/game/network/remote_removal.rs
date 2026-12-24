@@ -67,7 +67,6 @@ impl Game<'_> {
             self.remove_remote_small_projectiles(id as u32);
             self.persist.uuids.remove(&(id as u32));
             if let Some(r) = self.remote.as_mut() {
-                r.glowing.remove(&id);
                 r.entities.remove(&id);
                 r.passenger_vehicles.remove(&(id as u32));
                 r.forget_interpolation(id);

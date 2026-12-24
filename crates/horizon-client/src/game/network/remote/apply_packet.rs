@@ -782,6 +782,11 @@ impl Game<'_> {
             C::SetEntityData(p) => {
                 if let Some(r) = self.remote.as_mut() {
                     for (index, _, value) in &p.values {
+                        if let (0, Value::Byte(flags)) = (index, value)
+                            && let Some(t) = r.entities.get_mut(&p.id)
+                        {
+                            t.glowing = flags & 0x40 != 0;
+                        }
                         if let (4, Value::Bool(silent)) = (index, value) {
                             if p.id == r.entity_id {
                                 r.local_entity_silent = *silent;
@@ -823,15 +828,6 @@ impl Game<'_> {
                             (3, Value::Bool(visible)) => m.name_visible = *visible,
                             _ => {}
                         }
-                    }
-                }
-                if let Some((_, _, Value::Byte(flags))) = p.values.iter().find(|v| v.0 == 0)
-                    && let Some(r) = self.remote.as_mut()
-                {
-                    if flags & 0x40 != 0 {
-                        r.glowing.insert(p.id);
-                    } else {
-                        r.glowing.remove(&p.id);
                     }
                 }
                 // `VehicleEntity`'s synched hurt counters (DATA_ID_HURT,
