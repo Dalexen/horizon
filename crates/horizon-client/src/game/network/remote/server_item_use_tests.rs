@@ -81,6 +81,15 @@ fn a_right_click_follows_the_parts_the_server_gave_the_item() {
         const STARTS: (bool, Option<usize>) = (true, Some(0));
         const NOTHING: (bool, Option<usize>) = (false, None);
 
+        // Item.use tries consumption first, even when it fails at full hunger.
+        let helmet = "minecraft:iron_helmet";
+        let edible = [(component::CONSUMABLE, CONSUMED), (component::FOOD, MEAL)];
+        hunger(game, 20);
+        assert_eq!(right_click(game, helmet, &edible, &[]), NOTHING);
+        hunger(game, 10);
+        assert_eq!(right_click(game, helmet, &edible, &[]), STARTS);
+        assert!(game.armor[0].is_none());
+
         // Consumable.canConsume: a stack with a `food` asks Player.canEat, any other doesn't.
         for (food, own, expected) in [
             (20, None, STARTS),
