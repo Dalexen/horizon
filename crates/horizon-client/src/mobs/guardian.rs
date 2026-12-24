@@ -751,8 +751,46 @@ pub fn attack_scale(m: &Mob) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mobs::world::with_built_test_world;
+    use crate::mobs::{
+        path::{Path, PathNode, PathType},
+        world::with_built_test_world,
+    };
     use std::sync::Arc;
+
+    /// `GuardianMoveControl.tick` pushes a guardian about with `Math.sin` and `Math.cos`, not with
+    /// `Mth`'s table. The push is what the same steps give in Java, with the game's `Mth.atan2`.
+    #[test]
+    fn a_swimming_guardian_wobbles_by_javas_sine() {
+        let mut kind = crate::mobs::sensor_scan_tests::kind();
+        let k = Arc::make_mut(&mut kind);
+        k.id = "minecraft:guardian".into();
+        k.species = Species::Guardian;
+        k.speed = 0.5;
+        let mut m = Mob::new(1, kind, Vec3::new(0.5, 40.0, 0.5), 10.0);
+        m.age = 7;
+        m.ai.nav.path = Some(Path {
+            nodes: vec![PathNode {
+                x: 3,
+                y: 41,
+                z: 4,
+                kind: PathType::Water,
+            }],
+            next: 0,
+            target: [3, 41, 4],
+            dist_to_target: 0.0,
+            reached: true,
+        });
+        m.ai.mov.set_wanted(3.5, 41.0, 4.5, 1.0);
+        move_control(&mut m);
+        assert_eq!(
+            [m.velocity.x, m.velocity.y, m.velocity.z],
+            [
+                -0.030272208116588588,
+                5.271637735848437E-4,
+                0.02270393045282502
+            ]
+        );
+    }
 
     fn flop(kind: &str, silent: bool) -> Option<(Mob, Vec<MobEvent>, Vec<MobEvent>)> {
         let mut result = None;
