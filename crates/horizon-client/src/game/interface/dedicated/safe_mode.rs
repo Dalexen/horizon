@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// `keep` cannot save.
 pub(super) struct SafeMode {
     world: PathBuf,
-    before: Option<Option<Vec<u8>>>,
+    before: Option<Option<PathBuf>>,
     /// The world's saved selection before the safe one, put back in the level
     /// data when `keep` cannot save (the file goes back in `Drop`).
     before_selection: Option<horizon_client::datapack::Selection>,
@@ -45,7 +45,15 @@ impl SafeMode {
     pub(super) fn keep(mut self, game: &mut Game<'_>) {
         match horizon_client::datapack::save_safe_mode_selection(&self.world, game.fns.enabled()) {
             Ok(()) => {
-                self.before = None;
+                if let Some(Some(saved)) = self.before.take()
+                    && let Err(e) = std::fs::remove_file(&saved)
+                {
+                    log_from(
+                        "main",
+                        "WARN",
+                        &format!("Horizon: couldn't remove {}: {e}", saved.display()),
+                    );
+                }
                 game.record_safe_mode_selection();
             }
             // `Drop` puts the world's own selection file back rather than leave the safe
@@ -83,23 +91,24 @@ impl Drop for SafeMode {
 fn failed_safe_mode_rollback_reports_the_recoverable_selection() {
     let dir = tempfile::tempdir().unwrap();
     let world = dir.path();
-    // A directory blocks replacement on every platform, like a Windows sharing violation.
-    std::fs::create_dir(world.join("datapacks.json")).unwrap();
     let _lock = horizon_client::save::SessionLock::acquire(world).unwrap();
     let before = br#"{"enabled":["file/original"]}"#;
+    let file = world.join("datapacks.json");
+    std::fs::write(&file, before).unwrap();
+    let saved = horizon_client::datapack::select_safe_mode(world, &[])
+        .unwrap()
+        .unwrap();
+    // A directory blocks replacement on every platform, like a Windows sharing violation.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
     let lines = super::capture_log(|| {
         drop(SafeMode {
             world: world.to_owned(),
-            before: Some(Some(before.to_vec())),
+            before: Some(Some(saved.clone())),
             before_selection: None,
         });
     });
-    let saved = std::fs::read_dir(world)
-        .unwrap()
-        .flatten()
-        .map(|entry| entry.path())
-        .find(|path| std::fs::read(path).is_ok_and(|bytes| bytes == before))
-        .expect("original selection is recoverable");
+    assert_eq!(std::fs::read(&saved).unwrap(), before);
     assert!(
         lines
             .iter()
