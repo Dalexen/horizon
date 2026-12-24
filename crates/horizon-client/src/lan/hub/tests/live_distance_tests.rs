@@ -42,9 +42,7 @@ fn a_regions_players_follow_the_servers_changed_distances() {
 fn a_player_moving_between_hubs_during_a_change_is_told_on_arrival() {
     let (mut server, rx) = hub_with_a_guest();
     let known = server.distances();
-    server
-        .guests
-        .update(0, |g| g.distances_told = Some(known));
+    server.guests.update(0, |g| g.distances_told = Some(known));
     let (mut from, mut to) = (server.region_shell(), server.region_shell());
     from.guests.extend(server.lend_guest(1));
     while rx.try_recv().is_ok() {}
