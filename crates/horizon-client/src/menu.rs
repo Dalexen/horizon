@@ -2419,11 +2419,11 @@ impl Menu {
 /// answer. Every path that merges or fits stacks asks here, so one hook call covers
 /// them all.
 pub fn item_max_stack(context: Option<&LoopContext>, items: &Items, stack: &ItemStack) -> u32 {
-    max_stack(context, items.get(&stack.item), stack)
+    stack_limit(context, items.get(&stack.item), stack)
 }
 
 /// `ItemInstance.getMaxStackSize`: [`item_max_stack`] for a caller that has the item's facts.
-pub fn max_stack(
+pub fn stack_limit(
     context: Option<&LoopContext>,
     info: Option<&crate::items::ItemInfo>,
     stack: &ItemStack,

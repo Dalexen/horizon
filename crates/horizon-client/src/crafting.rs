@@ -794,7 +794,7 @@ impl Context<'_> {
         self.recipes.dye_color(stack).map(usize::from)
     }
     fn max_stack(&self, stack: &ItemStack) -> u32 {
-        crate::menu::max_stack(Some(self.context), self.facts(stack), stack)
+        crate::menu::stack_limit(Some(self.context), self.facts(stack), stack)
     }
 }
 impl Special {
