@@ -12,7 +12,7 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(());
     }
-    let old = match File::options().write(true).open(path) {
+    let old = match retry_sharing(|| File::options().write(true).open(path)) {
         Ok(old) => Some(old.metadata()?),
         Err(e) if e.kind() == ErrorKind::NotFound => None,
         // Closed to writing: it stays as it is.
@@ -54,7 +54,7 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
         let _ = fs::remove_file(&beside);
     })?;
     if replace {
-        match rename(&beside, &target) {
+        match retry_sharing(|| fs::rename(&beside, &target)) {
             Ok(()) => return Ok(()),
             Err(e) if old.is_none() => return Err(e),
             Err(_) => {}
@@ -62,9 +62,7 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
     }
     // Preserve Unix hard links and allow a Windows reader that denies delete sharing.
     // Never remove the complete copy on a failed or interrupted in-place save.
-    File::options()
-        .write(true)
-        .open(&target)
+    retry_sharing(|| File::options().write(true).open(&target))
         .and_then(|file| write_synced(file, text))
         .map_err(|e| {
             io::Error::new(
@@ -75,17 +73,17 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
     fs::remove_file(beside)
 }
 
-fn rename(from: &Path, to: &Path) -> io::Result<()> {
+fn retry_sharing<T>(operation: impl Fn() -> io::Result<T>) -> io::Result<T> {
     #[cfg(windows)]
     for _ in 0..3 {
-        match fs::rename(from, to) {
+        match operation() {
             Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             result => return result,
         }
     }
-    fs::rename(from, to)
+    operation()
 }
 
 fn stage(location: &Path, target: &Path) -> io::Result<(std::path::PathBuf, File)> {
