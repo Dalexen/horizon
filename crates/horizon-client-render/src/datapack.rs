@@ -1714,10 +1714,32 @@ pub fn select_safe_mode(world: &Path, packs: &[DataPack]) -> std::io::Result<Opt
 /// Restore the selection after a failed safe-mode load, still under the world lock.
 pub fn restore_safe_mode_selection(world: &Path, before: Option<&[u8]>) -> std::io::Result<()> {
     let file = world.join("datapacks.json");
-    match before {
-        Some(bytes) => replace_file(&file, bytes),
-        None => std::fs::remove_file(file),
+    use std::io::{Error, ErrorKind, Write};
+    let Some(bytes) = before else {
+        return std::fs::remove_file(file);
+    };
+    // A later safe-mode start reuses datapacks.json.tmp. Never let it overwrite
+    // the only remaining copy of a selection we couldn't put back.
+    for n in 1..=128 {
+        let saved = world.join(format!("datapacks.json.restore-{n}"));
+        let mut out = match std::fs::File::create_new(&saved) {
+            Ok(out) => out,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        };
+        let written = out.write_all(bytes).and_then(|()| out.sync_all());
+        drop(out);
+        written.inspect_err(|_| {
+            let _ = std::fs::remove_file(&saved);
+        })?;
+        return std::fs::rename(&saved, file).map_err(|e| {
+            Error::new(
+                e.kind(),
+                format!("{e}. Original selection saved at {}", saved.display()),
+            )
+        });
     }
+    Err(ErrorKind::AlreadyExists.into())
 }
 
 /// Write `file` through a sibling and rename it over, so a failed write leaves the old
@@ -2226,13 +2248,17 @@ mod tests {
     fn a_failed_safe_mode_rollback_keeps_the_complete_current_selection() {
         let dir = std::env::temp_dir().join(format!("horizon-rollback-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("datapacks.json.tmp")).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        // Exhaust the available staging names without replacing earlier recoveries.
+        for n in 1..=128 {
+            std::fs::write(dir.join(format!("datapacks.json.restore-{n}")), b"older").unwrap();
+        }
         let file = dir.join("datapacks.json");
         std::fs::write(&file, b"{}").unwrap();
         let before = br#"{"enabled":["file/fine"]}"#;
         restore_safe_mode_selection(&dir, Some(before)).unwrap_err();
         assert_eq!(std::fs::read(&file).unwrap(), b"{}");
-        std::fs::remove_dir(dir.join("datapacks.json.tmp")).unwrap();
+        std::fs::remove_file(dir.join("datapacks.json.restore-1")).unwrap();
         restore_safe_mode_selection(&dir, Some(before)).unwrap();
         assert_eq!(std::fs::read(&file).unwrap(), before);
         std::fs::remove_dir_all(dir).unwrap();

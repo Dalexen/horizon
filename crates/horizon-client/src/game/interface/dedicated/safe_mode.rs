@@ -67,7 +67,42 @@ impl Drop for SafeMode {
         let Some(before) = self.before.take() else {
             return;
         };
-        let _ =
-            horizon_client::datapack::restore_safe_mode_selection(&self.world, before.as_deref());
+        if let Err(e) =
+            horizon_client::datapack::restore_safe_mode_selection(&self.world, before.as_deref())
+        {
+            log_from(
+                "main",
+                "ERROR",
+                &format!("Horizon: couldn't restore datapacks.json after safe mode: {e}"),
+            );
+        }
     }
+}
+
+#[test]
+fn failed_safe_mode_rollback_reports_the_recoverable_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = dir.path();
+    // A directory blocks replacement on every platform, like a Windows sharing violation.
+    std::fs::create_dir(world.join("datapacks.json")).unwrap();
+    let _lock = horizon_client::save::SessionLock::acquire(world).unwrap();
+    let before = br#"{"enabled":["file/original"]}"#;
+    let lines = super::capture_log(|| {
+        drop(SafeMode {
+            world: world.to_owned(),
+            before: Some(Some(before.to_vec())),
+            before_selection: None,
+        });
+    });
+    let saved = std::fs::read_dir(world)
+        .unwrap()
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| std::fs::read(path).is_ok_and(|bytes| bytes == before))
+        .expect("original selection is recoverable");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains(&saved.display().to_string()))
+    );
 }
