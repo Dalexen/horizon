@@ -593,12 +593,20 @@ impl Game<'_> {
         }
     }
 
-    /// `Player.cannotAttackWithItem` for the held item: a spear needs its
-    /// `minimum_attack_charge` of 1, counting `tolerance` ticks more than the
-    /// `ticker` ticks charged.
+    /// `Player.cannotAttackWithItem` for the held item: it needs its
+    /// `minimum_attack_charge` (1 for a spear, none for most items), counting
+    /// `tolerance` ticks more than the `ticker` ticks charged.
     pub(super) fn cannot_attack_with_item(&self, ticker: i32, tolerance: i32) -> bool {
-        self.held().is_some_and(|s| Kinetic::of(&s.item).is_some())
-            && (ticker + tolerance) as f32 / delay(self.main_hand_attack_speed()) < 1.0
+        let Some(stack) = self.held() else {
+            return false;
+        };
+        let view = horizon_client::item_render::stack_view_shared(stack);
+        let components = self.pack.item_renderer.models.components_view(&view);
+        let needed = components
+            .get("minecraft:minimum_attack_charge")
+            .and_then(serde_json::Value::as_f64)
+            .map_or(0.0, |charge| charge as f32);
+        needed > 0.0 && (ticker + tolerance) as f32 / delay(self.main_hand_attack_speed()) < needed
     }
 
     /// `PiercingWeapon.attack` of the spear in the main hand, for a left

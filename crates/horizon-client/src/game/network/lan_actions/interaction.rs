@@ -1517,6 +1517,13 @@ impl Game<'_> {
             self.record_refused_attack(gi, id);
             return Ok(false);
         }
+        // `handleAttack`, last: an item that has to charge first, with the 5 ticks a client may
+        // be ahead.
+        if self.as_guest_at(gi, conn, |g| g.cannot_attack_with_item(g.attack_ticks, 5)) == Ok(true)
+        {
+            self.record_refused_attack(gi, id);
+            return Ok(false);
+        }
         self.guest_player_attack(conn, gi, id, true)
             .map_err(|refused| match refused {
                 mod_api::AttackRefused::Stale | mod_api::AttackRefused::OtherLevel => {
