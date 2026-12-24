@@ -9747,21 +9747,31 @@ pub fn {f}("
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let script = dir.join("horizon-launcher");
-        let run = |holds: &str| {
-            let body = format!(
-                "#!/bin/sh\necho 'horizon-launcher 0.2.109-mirror.4'\nsleep {holds} &\nexit 0\n"
-            );
-            fs::write(&script, body).unwrap();
-            fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        let holds = dir.join("holds");
+        let body = "#!/bin/sh\necho 'horizon-launcher 0.2.109-mirror.4'\nsleep $(cat \"${0%/*}/holds\") &\nexit 0\n";
+        fs::write(&script, body).unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+        // Started once without a limit: macOS checks a new script before its first start, which
+        // takes half a second, or many when other new programs start too.
+        fs::write(&holds, "0").unwrap();
+        assert!(std::process::Command::new(&script)
+            .output()
+            .unwrap()
+            .status
+            .success());
+        let run = |time: &str| {
+            fs::write(&holds, time).unwrap();
             let started = Instant::now();
-            // macOS checks a new script before its first start, which takes half a second.
-            let version =
-                launcher_version_within(&script, Duration::from_secs(2), Duration::from_secs(3));
+            let version = launcher_version_within(
+                &script,
+                Duration::from_millis(500),
+                Duration::from_secs(3),
+            );
             (version, started.elapsed())
         };
-        // Ends at once; its output closes 2.5 s later, after the 2 s limit but well within the
+        // Ends at once; its output closes 1 s later, after the 0.5 s limit but well within the
         // 3 s grace.
-        let (version, _) = run("2.5");
+        let (version, _) = run("1");
         assert_eq!(version.as_deref(), Some("0.2.109-mirror.4"));
         // Its output stays open for 10 s: given up after the grace.
         let (version, took) = run("10");
