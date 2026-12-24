@@ -6,13 +6,15 @@ use horizon_client::{chunk::Chunk, first_person::Hand, items::ItemStack, motion:
 use horizon_protocol::{
     buf::{Codec, Reader, Writer},
     item::{Slot, component},
-    packets::play::{Clientbound as C, Cooldown, SetHealth, SetPlayerInventory},
+    packets::play::{Clientbound as C, Cooldown, EntityEvent, SetHealth, SetPlayerInventory},
 };
 use std::sync::Arc;
 
 /// `FoodProperties`: no nutrition, no saturation, `canAlwaysEat` last.
 const FOOD: &[u8] = &[0, 0, 0, 0, 0, 0];
 const FOOD_WHEN_FULL: &[u8] = &[0, 0, 0, 0, 0, 1];
+/// The same with nutrition 4 and saturation 1.
+const MEAL: &[u8] = &[4, 0x3F, 0x80, 0, 0, 0];
 /// `BlocksAttacks`' defaults: no delay, cooldown scale 1, no reductions, item damage (1, 0, 1),
 /// and nothing bypasses it, no sounds.
 const BLOCKS_ATTACKS: &[u8] = &[
@@ -148,5 +150,16 @@ fn a_right_click_follows_the_parts_the_server_gave_the_item() {
         assert_eq!(right_click(game, head, &[], &[]), NOTHING);
         let edible = [(component::CONSUMABLE, CONSUMED)];
         assert_eq!(right_click(game, head, &edible, &[]), (false, Some(0)));
+
+        // `FoodProperties.onConsume` runs on the client too, before the server's next SetHealth.
+        hunger(game, 10);
+        let meal = [(component::CONSUMABLE, CONSUMED), (component::FOOD, MEAL)];
+        assert_eq!(right_click(game, head, &meal, &[]), (false, Some(0)));
+        let id = game.remote.as_ref().unwrap().entity_id;
+        let event = crate::game::consume::USE_ITEM_COMPLETE_EVENT;
+        game.handle_packet(C::EntityEvent(EntityEvent { id, event }))
+            .unwrap();
+        assert_eq!(game.using, None);
+        assert_eq!(game.remote.as_ref().unwrap().health, (20.0, 14, 1.0));
     });
 }

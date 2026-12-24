@@ -873,7 +873,7 @@ impl Game<'_> {
         if let Some(consumable) = self.consumable(&stack) {
             self.emit_consume(&consumable, &stack, 16);
         }
-        if let Some((nutrition, saturation)) = info.food
+        if let Some((nutrition, saturation)) = horizon_client::item_sync::food(&stack, info.food)
             && let Some(r) = self.remote.as_mut()
         {
             // FoodData.eat(nutrition, saturation), as finish_consuming does;
