@@ -256,7 +256,14 @@ fn a_glow_ends_with_the_entity_that_had_it() {
 
         assert!(set_glowing(game));
         login(game);
+        assert!(!game.tracked_entity_glowing(57), "level reset");
         assert!(!add(game), "another server's entity has the id");
+        assert!(set_glowing(game));
+        game.handle_packet(Clientbound::RemoveEntities(play::RemoveEntities {
+            ids: vec![57],
+        }))
+        .unwrap();
+        assert!(!game.tracked_entity_glowing(57), "removed entity");
 
         login(game);
         assert!(!set_glowing(game), "no entity has the id");
