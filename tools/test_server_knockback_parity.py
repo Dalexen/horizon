@@ -200,9 +200,8 @@ def blast_case(blast, row, bystander=False):
     and his motion packet. Each case has a floor of its own (`row` blocks south), as a blast digs a crater.
 
     With `bystander`, Alice stands in survival nine blocks north of the crystal Bob hits: she is hurt (`/data get
-    entity @s Health`, her regeneration off so that no tick adds to it) and pushed by a blast she did not set off.
-    She wears Blast Protection IV netherite: its explosion knockback resistance cancels the push, so the case compares
-    the hurt and the blast packet without the separate motion-timing difference."""
+    entity @s Health`, her regeneration off so that no tick adds to it) and pushed by a blast she did not set off. Her
+    motion packet carries that push as the blast left it, before her next travel."""
     at, z = (V[0], V[1], V[2] + row), V[2] + row
     summon = {'crystal': f'cmd Alice summon minecraft:end_crystal {at[0] + 2} {at[1]} {z} {{ShowBottom:0b}}',
               'tnt': f'cmd Alice summon minecraft:tnt {at[0] + 2} {at[1]} {z} {{fuse:20s}}'}[blast]
@@ -211,18 +210,12 @@ def blast_case(blast, row, bystander=False):
     watcher = (at[0] + 2, at[1], z - 9)
     if bystander:
         lines += ['cmd Alice gamerule natural_health_regeneration false',
-                  f'cmd Alice tp Alice {watcher[0]} {watcher[1]} {watcher[2]} 0 0', *stand('Alice', watcher, 0),
-                  *[f'cmd Alice item replace entity @s armor.{slot} with minecraft:netherite_{piece}'
-                    '[enchantments={"minecraft:blast_protection":4}]'
-                    for slot, piece in (('head', 'helmet'), ('chest', 'chestplate'), ('legs', 'leggings'),
-                                        ('feet', 'boots'))]]
+                  f'cmd Alice tp Alice {watcher[0]} {watcher[1]} {watcher[2]} 0 0', *stand('Alice', watcher, 0)]
     lines += ['ticks 20', summon, 'ticks 5']
     lines += ['attack Bob end_crystal', 'ticks 10'] if blast == 'crystal' else ['ticks 30']
     if bystander:
         lines += ['cmd Alice data get entity @s Health', 'cmd Alice effect give @s minecraft:instant_health 1 5 true',
                   'cmd Alice gamerule natural_health_regeneration true',
-                  *[f'cmd Alice item replace entity @s armor.{slot} with minecraft:air'
-                    for slot in ('head', 'chest', 'legs', 'feet')],
                   f'cmd Alice tp Alice {A[0]} {A[1]} {A[2]} -90 0', *stand('Alice', A, -90)]
     return lines + [*stand('Bob', at, -90), 'cmd Bob gamemode survival', 'cmd Alice kill @e[type=!player]',
                     f'cmd Alice tp Bob {V[0]} {V[1]} {V[2]} 90 0', *stand('Bob', V, 90)]
