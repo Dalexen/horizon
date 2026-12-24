@@ -350,6 +350,9 @@ impl TerrainTiers {
             let back = self.packed.iter().filter(|&&(x, z)| hot(x, z));
             self.queue.extend(back);
         }
+        // Ordering a new sweep's columns counts towards its first tick: about 0.1 ms for a view of
+        // 32 chunks and 2 ms for one of 128.
+        let started = Instant::now();
         if self.queue.is_empty() {
             if self
                 .started
@@ -367,7 +370,6 @@ impl TerrainTiers {
                 .sort_unstable_by_key(|&(x, z)| (x >> AREA_SHIFT, z >> AREA_SHIFT));
             self.cold_since.retain(|key, _| chunks.contains_key(key));
         }
-        let started = Instant::now();
         let mut visited = 0u32;
         while let Some(key) = self.queue.pop() {
             let Some(chunk) = chunks.get(&key) else {
