@@ -6,12 +6,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 static SAVES: AtomicU32 = AtomicU32::new(0);
 
-/// Saves `text` as the file `path`, so that a game killed while it saves, a full disk or a power cut
-/// leaves the settings as they were rather than none: written beside the file, then moved into its
-/// place. A file that already has this text is left alone. A link stays one, and the file it names
-/// keeps its permissions, owner and group.
-///
-/// If the file cannot be replaced atomically, report the error and keep the old contents.
+/// Stage and sync the complete settings before replacing the destination. If replacement
+/// is impossible, keep that copy until the existing file has been updated and synced.
 pub fn write(path: &Path, text: &str) -> io::Result<()> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(());
@@ -40,35 +36,85 @@ pub fn write(path: &Path, text: &str) -> io::Result<()> {
         }
         Err(e) => return Err(e),
     };
-    // Never delete an existing sibling, even if a previous process used the same PID.
+    let (beside, file, local) = match stage(target.parent().unwrap_or(Path::new(".")), &target) {
+        Ok((path, file)) => (path, file, true),
+        // A writable file in a directory closed to new files still has to save.
+        Err(e) if old.is_some() && e.kind() == ErrorKind::PermissionDenied => {
+            let (path, file) = stage(&std::env::temp_dir(), &target)?;
+            (path, file, false)
+        }
+        Err(e) => return Err(e),
+    };
+    let replace = local
+        && old.as_ref().is_none_or(|old| {
+            file.metadata().is_ok_and(|new| can_stand_for(old, &new))
+                && file.set_permissions(old.permissions()).is_ok()
+        });
+    write_synced(file, text).inspect_err(|_| {
+        let _ = fs::remove_file(&beside);
+    })?;
+    if replace {
+        match rename(&beside, &target) {
+            Ok(()) => return Ok(()),
+            Err(e) if old.is_none() => return Err(e),
+            Err(_) => {}
+        }
+    }
+    // Preserve Unix hard links and allow a Windows reader that denies delete sharing.
+    // Never remove the complete copy on a failed or interrupted in-place save.
+    File::options()
+        .write(true)
+        .open(&target)
+        .and_then(|file| write_synced(file, text))
+        .map_err(|e| {
+            io::Error::new(
+                e.kind(),
+                format!("{e}. Settings saved at {}", beside.display()),
+            )
+        })?;
+    fs::remove_file(beside)
+}
+
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    for _ in 0..3 {
+        match fs::rename(from, to) {
+            Err(e) if matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            result => return result,
+        }
+    }
+    fs::rename(from, to)
+}
+
+fn stage(location: &Path, target: &Path) -> io::Result<(std::path::PathBuf, File)> {
+    let mut options = File::options();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
     for _ in 0..128 {
-        let beside = target.with_file_name(beside_name(SAVES.fetch_add(1, Ordering::Relaxed)));
-        let file = match File::create_new(&beside) {
-            Ok(file) => file,
+        let beside = location.join(beside_name(target, SAVES.fetch_add(1, Ordering::Relaxed)));
+        match options.open(&beside) {
+            Ok(file) => return Ok((beside, file)),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
-        };
-        let result = fill(file, old.as_ref(), text).and_then(|()| fs::rename(&beside, &target));
-        if result.is_err() {
-            let _ = fs::remove_file(&beside);
         }
-        return result;
     }
     Err(ErrorKind::AlreadyExists.into())
 }
 
-fn beside_name(save: u32) -> String {
-    format!(".horizon-settings.{}.{save}.new", std::process::id())
+fn beside_name(target: &Path, save: u32) -> String {
+    let name = target.file_name().unwrap_or_default().to_string_lossy();
+    format!(".{name}.{}.{save}.new", std::process::id())
 }
 
-fn fill(mut file: File, old: Option<&Metadata>, text: &str) -> io::Result<()> {
-    if let Some(old) = old {
-        if !can_stand_for(old, &file.metadata()?) {
-            return Err(io::Error::other("cannot replace shared settings file"));
-        }
-        file.set_permissions(old.permissions())?;
-    }
+fn write_synced(mut file: File, text: &str) -> io::Result<()> {
     file.write_all(text.as_bytes())?;
+    file.set_len(text.len() as u64)?;
     // On a Mac `sync_all` also empties the drive's own cache: 20 ms a file, on the game's thread.
     #[cfg(unix)]
     rustix::fs::fsync(&file)?;
@@ -134,8 +180,8 @@ mod tests {
         // A privileged test process can still create files here.
         let probe = shared.join("probe");
         if File::create_new(&probe).is_err() {
-            write(&link, "fov:1.0\n").unwrap_err();
-            assert_eq!(fs::read_to_string(&file).unwrap(), "fov:0.75\n");
+            write(&link, "fov:1.0\n").unwrap();
+            assert_eq!(fs::read_to_string(&file).unwrap(), "fov:1.0\n");
         }
         fs::set_permissions(&shared, Permissions::from_mode(0o700)).unwrap();
         fs::remove_dir_all(&dir).unwrap();
@@ -149,7 +195,7 @@ mod tests {
         fs::write(&other, "not a setting").unwrap();
         let next = SAVES.load(Ordering::Relaxed);
         for save in next..next + 8 {
-            symlink(&other, dir.join(beside_name(save))).unwrap();
+            symlink(&other, dir.join(beside_name(&file, save))).unwrap();
         }
         write(&file, "fov:0.75\n").unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), "fov:0.75\n");
@@ -157,8 +203,8 @@ mod tests {
         assert_eq!(fs::read_to_string(&other).unwrap(), "not a setting");
 
         fs::hard_link(&file, &second).unwrap();
-        write(&file, "fov:1.0\n").unwrap_err();
-        assert_eq!(fs::read_to_string(&second).unwrap(), "fov:0.75\n");
+        write(&file, "fov:1.0\n").unwrap();
+        assert_eq!(fs::read_to_string(&second).unwrap(), "fov:1.0\n");
         assert_eq!(fs::metadata(&file).unwrap().nlink(), 2);
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -166,7 +212,7 @@ mod tests {
 
 #[cfg(all(test, windows))]
 #[test]
-fn an_open_file_that_denies_replacement_keeps_its_contents() {
+fn an_open_file_that_denies_replacement_still_saves() {
     use std::os::windows::fs::OpenOptionsExt;
     let path = std::env::temp_dir().join(format!("horizon-deny-delete-{}", std::process::id()));
     fs::write(&path, "old").unwrap();
@@ -176,10 +222,8 @@ fn an_open_file_that_denies_replacement_keeps_its_contents() {
         .share_mode(3)
         .open(&path)
         .unwrap();
-    write(&path, "new").unwrap_err();
-    assert_eq!(fs::read_to_string(&path).unwrap(), "old");
-    drop(open);
     write(&path, "new").unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+    drop(open);
     fs::remove_file(path).unwrap();
 }
