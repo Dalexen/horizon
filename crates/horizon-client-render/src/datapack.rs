@@ -1711,6 +1711,15 @@ pub fn select_safe_mode(world: &Path, packs: &[DataPack]) -> std::io::Result<Opt
     Ok(before)
 }
 
+/// Restore the selection after a failed safe-mode load, still under the world lock.
+pub fn restore_safe_mode_selection(world: &Path, before: Option<&[u8]>) -> std::io::Result<()> {
+    let file = world.join("datapacks.json");
+    match before {
+        Some(bytes) => replace_file(&file, bytes),
+        None => std::fs::remove_file(file),
+    }
+}
+
 /// Write `file` through a sibling and rename it over, so a failed write leaves the old
 /// file whole.
 fn replace_file(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -2211,6 +2220,22 @@ mod tests {
             ["file/broken", "file/fine"]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_safe_mode_rollback_keeps_the_complete_current_selection() {
+        let dir = std::env::temp_dir().join(format!("horizon-rollback-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("datapacks.json.tmp")).unwrap();
+        let file = dir.join("datapacks.json");
+        std::fs::write(&file, b"{}").unwrap();
+        let before = br#"{"enabled":["file/fine"]}"#;
+        restore_safe_mode_selection(&dir, Some(before)).unwrap_err();
+        assert_eq!(std::fs::read(&file).unwrap(), b"{}");
+        std::fs::remove_dir(dir.join("datapacks.json.tmp")).unwrap();
+        restore_safe_mode_selection(&dir, Some(before)).unwrap();
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

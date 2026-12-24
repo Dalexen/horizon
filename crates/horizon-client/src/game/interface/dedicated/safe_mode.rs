@@ -67,10 +67,7 @@ impl Drop for SafeMode {
         let Some(before) = self.before.take() else {
             return;
         };
-        let file = self.world.join("datapacks.json");
-        let _ = match before {
-            Some(bytes) => std::fs::write(&file, bytes),
-            None => std::fs::remove_file(&file),
-        };
+        let _ =
+            horizon_client::datapack::restore_safe_mode_selection(&self.world, before.as_deref());
     }
 }
