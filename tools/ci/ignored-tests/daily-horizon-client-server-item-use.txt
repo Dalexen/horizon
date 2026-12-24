@@ -1,0 +1,2 @@
+# A right click follows the components a server gave the stack (#27975); needs prepared client resources.
+horizon-client game::remote::server_item_use_tests::a_right_click_follows_the_parts_the_server_gave_the_item lib daily resources

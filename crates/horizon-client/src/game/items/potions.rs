@@ -962,9 +962,11 @@ impl Game<'_> {
     /// Right-click with a potion, splash/lingering potion or glass bottle.
     pub(super) fn use_potion_item(&mut self, stack: &ItemStack) -> horizon_client::Result<bool> {
         match &*stack.item {
+            // `Item.use`, as for any consumable: nothing without the component, and a
+            // stack with a `food` of its own only for a player who can eat it.
             "minecraft:potion" | "minecraft:ominous_bottle" => {
-                self.start_using_item();
-                Ok(true)
+                let info = self.items().get(&stack.item).cloned();
+                Ok(info.is_some_and(|info| self.start_eating(&info)))
             }
             "minecraft:splash_potion"
             | "minecraft:lingering_potion"
