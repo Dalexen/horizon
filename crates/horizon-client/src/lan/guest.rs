@@ -270,6 +270,16 @@ pub fn trace_movement() -> bool {
     *ENABLED.get_or_init(|| std::env::var_os("HORIZON_TRACE_MOVEMENT").is_some_and(|v| v == "1"))
 }
 
+/// The server's distances, as a client was told them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Distances {
+    /// The view distance, which the client's own is held to.
+    pub view: i32,
+    /// The chunk radius: the view, or the far ring's.
+    pub radius: i32,
+    pub simulation: i32,
+}
+
 pub struct Guest {
     /// Identity generation and journal binding
     pub residency: crate::join_seq::residency::member::Member,
