@@ -80,7 +80,8 @@ pub fn experimental_features() -> wgpu::ExperimentalFeatures {
 /// While this is held, Metal compiles shaders on every core. On its own it keeps to a few compilers
 /// at a time (two on a 20-thread iMac Pro) and leaves the rest to the app. That suits a game in
 /// play, but a first start waits for a few hundred shaders before the window shows anything. Hold it
-/// only while there is nothing to draw. Does nothing before macOS 13.3 or on another system.
+/// only while there is nothing to draw, and one at a time: a GPU has a single switch for this, and the
+/// first guard to go turns it off. Does nothing before macOS 13.3 or on another system.
 #[must_use = "Metal goes back to a few compilers when this is dropped"]
 pub struct CompileOnAllCores(Option<wgpu::Device>);
 impl CompileOnAllCores {
