@@ -12,7 +12,6 @@ use horizon_client::{
     mobs::spear_use,
 };
 use horizon_core::use_animation::UseAnimation;
-use horizon_items::item_data::ingredient_components::use_effects;
 
 thread_local! {
     static IN_USE_ANIMATION_HOOK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -56,22 +55,6 @@ pub(super) fn interact_vibrations(stack: &ItemStack, default: Option<bool>) -> b
         || default.unwrap_or(false),
         |tag| horizon_client::save::number(tag.get("interact_vibrations")).unwrap_or(1) != 0,
     )
-}
-
-/// `LocalPlayer.itemUseSpeedMultiplier` and `isSlowDueToUsingItem` while `stack` is in use: the
-/// share of its speed the player keeps, and whether it can't start to sprint. The stack's own
-/// `use_effects` go before its item's.
-pub(super) fn slowdown(stack: &ItemStack, item: Option<&ItemInfo>) -> (f32, bool) {
-    let own = |id| stack.data().and_then(|data| data.other(id));
-    let own_effects = own("minecraft:use_effects").and_then(|tag| use_effects(tag).ok());
-    match (own_effects, item) {
-        (Some((can_sprint, _, speed)), _) => (f32::from_bits(speed), !can_sprint),
-        (None, Some(item)) if own("!minecraft:use_effects").is_none() => {
-            (item.use_speed, !item.can_sprint)
-        }
-        // `UseEffects.DEFAULT`
-        _ => (0.2, true),
-    }
 }
 
 // The translated ItemStack.shrink(1) is unconditional on the logical server,
@@ -1949,32 +1932,6 @@ pub(super) mod interact_vibration_tests {
             Some(horizon_core::nbt::Tag::Compound(Default::default())),
         );
         assert!(!interact_vibrations(&rod, Some(true)));
-    }
-
-    #[test]
-    fn a_stacks_own_use_effects_decide_how_it_slows() {
-        // An item that slows to a half and lets its player sprint.
-        let item = ItemInfo {
-            use_speed: 0.5,
-            can_sprint: true,
-            ..Default::default()
-        };
-        let mut stack = ItemStack::new("minecraft:stick", 1);
-        assert_eq!(slowdown(&stack, Some(&item)), (0.5, false));
-        let mut slows = |id: &str, effects: serde_json::Value| {
-            let effects = horizon_core::json_nbt::json_to_tag(&effects).unwrap();
-            stack.data_mut().other.clear();
-            stack.data_mut().set_other(id, Some(effects));
-            slowdown(&stack, Some(&item))
-        };
-        let own = "minecraft:use_effects";
-        let not_at_all = serde_json::json!({"can_sprint": true, "speed_multiplier": 1.0});
-        assert_eq!(slows(own, not_at_all), (1.0, false));
-        assert_eq!(slows(own, serde_json::json!({})), (0.2, true));
-        assert_eq!(
-            slows("!minecraft:use_effects", serde_json::json!({})),
-            (0.2, true)
-        );
     }
 
     /// `FishingRodItem.use` and the cast model's `FishingRodCast` take a

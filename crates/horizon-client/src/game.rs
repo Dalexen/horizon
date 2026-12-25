@@ -2994,7 +2994,7 @@ impl Game<'_> {
                     self.inventory.get(slot)?.as_ref()
                 }
             })
-            .map(|s| item_use::slowdown(s, self.items().get(&s.item)));
+            .map(|s| s.use_slowdown(self.items().get(&s.item)));
         let item_use_speed = item_in_use.map(|(speed, _)| speed);
         let item_use_slows_sprint = item_in_use.is_some_and(|(_, slows)| slows);
         let respiration = self.armor[0]

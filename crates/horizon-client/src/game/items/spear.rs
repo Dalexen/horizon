@@ -10,7 +10,6 @@
 use super::{Game, lan_vehicles::ridden_known_movement, view_vector};
 pub(super) use horizon_client::spear::hits_in_reach;
 use horizon_client::{
-    attack_strength::delay,
     collisions::SceneCollisions,
     first_person::Hand,
     items::ItemStack,
@@ -597,16 +596,12 @@ impl Game<'_> {
     /// `minimum_attack_charge` (1 for a spear, none for most items), counting
     /// `tolerance` ticks more than the `ticker` ticks charged.
     pub(super) fn cannot_attack_with_item(&self, ticker: i32, tolerance: i32) -> bool {
+        use horizon_client::attack_strength::{needed_charge, too_early};
         let Some(stack) = self.held() else {
             return false;
         };
-        let view = horizon_client::item_render::stack_view_shared(stack);
-        let components = self.pack.item_renderer.models.components_view(&view);
-        let needed = components
-            .get("minecraft:minimum_attack_charge")
-            .and_then(serde_json::Value::as_f64)
-            .map_or(0.0, |charge| charge as f32);
-        needed > 0.0 && (ticker + tolerance) as f32 / delay(self.main_hand_attack_speed()) < needed
+        let needed = needed_charge(&self.pack.item_renderer.models, stack);
+        too_early(needed, ticker + tolerance, self.main_hand_attack_speed())
     }
 
     /// `PiercingWeapon.attack` of the spear in the main hand, for a left

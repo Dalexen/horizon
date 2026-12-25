@@ -1509,7 +1509,13 @@ impl Game<'_> {
         // `guest_attack_stops` — a spear only jabs, through the Stab
         // player action (`guest_jab`), so a raw Attack packet naming a
         // mob, a player or a fireball lands nothing.
-        if self.as_guest_at(gi, conn, |g| g.holds_piercing_weapon()) == Ok(true) {
+        let held = self.as_guest_at(gi, conn, |g| {
+            // With the 5 ticks a client may be ahead.
+            let too_early = g.cannot_attack_with_item(g.attack_ticks, 5);
+            (g.holds_piercing_weapon(), too_early)
+        });
+        let (pierces, too_early) = held.unwrap_or_default();
+        if pierces {
             self.record_refused_attack(gi, id);
             return Ok(false);
         }
@@ -1517,10 +1523,8 @@ impl Game<'_> {
             self.record_refused_attack(gi, id);
             return Ok(false);
         }
-        // `handleAttack`, last: an item that has to charge first, with the 5 ticks a client may
-        // be ahead.
-        if self.as_guest_at(gi, conn, |g| g.cannot_attack_with_item(g.attack_ticks, 5)) == Ok(true)
-        {
+        // `handleAttack`, last: an item that has to charge first.
+        if too_early {
             self.record_refused_attack(gi, id);
             return Ok(false);
         }
