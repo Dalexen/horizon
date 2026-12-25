@@ -2353,7 +2353,7 @@ fn a_crossed_crystal_keeps_its_progress_when_its_region_absorbs_the_sender() {
             b.tickets.add_player_spawn((301, 0));
             b.update_chunk_tickets();
             assert!(b.entity_ticking_area()(4818, 4));
-            b.count_down_crystal_portal_cooldowns();
+            b.tick_crystals();
             b.absorb_region(a);
             b.save_entities(true).unwrap();
             let saved = b.save.load_entities(301, 0);

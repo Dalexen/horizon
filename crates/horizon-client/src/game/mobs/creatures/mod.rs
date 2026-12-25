@@ -5556,6 +5556,11 @@ impl Game<'_> {
         // projectile's search goes over these alone.
         let mut redirectable_candidates =
             redirectable_projectile_indices(&projectiles, &redirectable_types);
+        // `Projectile.tick` handles a portal the projectile moved through before it handles
+        // what it hit there. Few levels have a portal, and only those are asked.
+        let mut portal_sections = std::mem::take(&mut self.portals.sections);
+        let has_portals = self.remote.is_none() && self.level_may_hold_portal(&mut portal_sections);
+        let portal_sections = std::cell::RefCell::new(portal_sections);
         let mut i = 0;
         while i < projectiles.len() {
             if self.entity_joined_this_pass(projectiles[i].id) {
@@ -5671,7 +5676,15 @@ impl Game<'_> {
                 // every entity ran once per projectile (`mob_teams`).
                 let w = self.mob_world_base_without_teams(&[]);
                 let rain = self.arrow_rain();
-                let scene = self.arrow_scene(&rain);
+                let leaves = |p: &Projectile, from: Vec3| {
+                    let owner = super::nether_portal::pearl_owner(p);
+                    let sections = &mut portal_sections.borrow_mut();
+                    self.leaves_through_portal(p, from, p.position, owner, sections)
+                };
+                let mut scene = self.arrow_scene(&rain);
+                if has_portals {
+                    scene.portals = Some(&leaves);
+                }
                 projectiles.update(i, |p| {
                     if vanish
                         && matches!(p.kind, ProjectileKind::EnderPearl)
@@ -5738,7 +5751,7 @@ impl Game<'_> {
                         // The pickable projectiles come after the entities.
                         near.extend_from_slice(&winds);
                     }
-                    let (keep, hit) = if p.arrow.is_some() {
+                    let (mut keep, mut hit) = if p.arrow.is_some() {
                         // The owner's root-vehicle tree: until the arrow has
                         // left it none of it can be hit, and the tree is only
                         // gathered while that is still to decide.
@@ -5758,6 +5771,18 @@ impl Game<'_> {
                             border,
                         })
                     };
+                    if has_portals && p.arrow.is_none() && hit != Hit::None {
+                        let hit_at = p.position;
+                        if matches!(p.kind, ProjectileKind::ShulkerBullet { .. }) {
+                            // `ShulkerBullet.tick` goes the whole way of its motion.
+                            p.position = p.previous.add_vector(p.velocity);
+                        }
+                        if leaves(p, p.previous) {
+                            (keep, hit) = (true, Hit::None);
+                        } else {
+                            p.position = hit_at;
+                        }
+                    }
                     // A contact of a projectile without horizontal motion makes nothing (`powder_snow_particle`:
                     // `particle_velocity` refuses it before any draw), so its sweep is skipped: every arrow stuck in
                     // the ground swept its cells each tick.
@@ -6006,6 +6031,7 @@ impl Game<'_> {
             }
         }
         horizon_threads::work::clear_work();
+        self.portals.sections = portal_sections.into_inner();
         self.creatures.pickable_projectile_targets = winds;
         for (block, position, movement) in snow_contacts {
             self.powder_snow_particle(block, position, movement);
@@ -6691,6 +6717,7 @@ impl Game<'_> {
             owners: self,
             can_harm_player: self,
             border: Some(self.border.bounds()),
+            portals: None,
         }
     }
     /// Dispatch with the projectile's actual owner context, including a guest shooter.

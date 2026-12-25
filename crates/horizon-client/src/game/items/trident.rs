@@ -722,6 +722,15 @@ impl Game<'_> {
         }
         true
     }
+    /// Whether a portal takes `t` out of the level right after its move from `from` to `to`.
+    fn trident_leaves(&mut self, t: &ThrownTrident, from: Vec3, to: Vec3) -> bool {
+        let mut sections = std::mem::take(&mut self.portals.sections);
+        let leaves = self.remote.is_none()
+            && self.level_may_hold_portal(&mut sections)
+            && self.leaves_through_portal(t, from, to, None, &mut sections);
+        self.portals.sections = sections;
+        leaves
+    }
     /// `Entity.applyEffectsFromBlocks`: apply movement effects before impact callbacks run.
     fn trident_block_effects(
         &mut self,
@@ -1188,9 +1197,19 @@ impl Game<'_> {
                     );
                     (id, at)
                 });
+                let thrower = owner.map(|_| Who::Player).or(owner_who);
+                let to = hit_at.map_or(stop, |(_, at)| at);
+                self.trident_block_effects(&mut t, thrower, from, to);
+                // `AbstractArrow.stepMoveAndHit` handles a portal on the way before what the
+                // trident hit, and before this tick's drag and gravity.
+                if self.trident_leaves(&t, from, to) {
+                    t.position = to;
+                    self.entity_section_step(id, [from.x, from.y, from.z], [to.x, to.y, to.z]);
+                    self.tridents.insert(i.min(self.tridents.len()), t);
+                    self.native_tick_post_one(&round, id, "minecraft:trident");
+                    continue;
+                }
                 let canceled_mob = if let Some((id, at)) = hit_at {
-                    let thrower = owner.map(|_| Who::Player).or(owner_who);
-                    self.trident_block_effects(&mut t, thrower, from, at);
                     let Some((back, canceled)) =
                         self.native_trident_impact(i, t, Some(id), [0; 3], [0; 3], at)
                     else {
@@ -1501,9 +1520,6 @@ impl Game<'_> {
                     // leave the world border on it instead), then
                     // `AbstractArrow.onHitBlock` on a hit. Block effects
                     // reach the clip location before onHitBlock backs off.
-                    let fire_to = border.map_or(end, |b| b.at);
-                    let thrower = owner.map(|_| Who::Player).or(owner_who);
-                    self.trident_block_effects(&mut t, thrower, from, fire_to);
                     // `hitTargetOrDeflectSelf` on the border: REVERSE at 0.2,
                     // no `onHit`, so no impact hook, sound or sticking.
                     let clip = if let Some(stop) = border {
