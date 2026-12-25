@@ -8,7 +8,8 @@ time. After each tick the harness asks the console which level each entity is in
 - slowly: put into the portal at 0.3 blocks a tick, from the Overworld into the Nether, whose tick comes later in the
   same server tick, and back. Once more with a younger boat in the level, as Horizon ticks each kind by itself.
 - fast: a projectile at 2.6 blocks a tick through the portal, with a wall or a husk right behind it or a husk before
-  it: it goes through or hits, whichever comes first. The husk's health tells.
+  it: it goes through or hits, whichever comes first. The husk's health tells. Once more with nothing there, out of the
+  chunks that tick.
 
   test_portal_entities_parity.py [--binary HORIZON] [--out DIR] [--only KIND,KIND]
 """
@@ -122,6 +123,13 @@ class World:
                 f'fill {x} {y} {z} {x + 1} {y + 2} {z} nether_portal[axis=x]')))
         self('tick freeze')
 
+    def front_row(self, way):
+        """Takes the chunks before the Overworld's portals from the ones that tick (`remove`), or back to them (`add`).
+        The portals stand in the first row of theirs."""
+        for x, _, z in map(CORNER[OVERWORLD], range(LANES)):
+            self(f'execute in {OVERWORLD} run forceload {way} {x - 9} {z - 9} {x + 9} {z - 9}')
+        self.step(3)
+
     def summon(self, level, kind, at, nbt):
         answer = self(f'execute in {level} run summon minecraft:{kind} {" ".join(map(str, at))} {nbt}')
         assert any('Summoned' in line for line in answer), f'{kind} was not summoned: {answer}'
@@ -175,6 +183,17 @@ def run(command, out, label, only):
     try:
         world.server.wait_for(r'Done \(')
         world.build()
+        # First of all, since a trip from the Nether keeps the chunks around its end ticking for 300 ticks.
+        world.front_row('remove')
+        for kinds in groups(fast):
+            lanes = []
+            for lane, kind in enumerate(kinds):
+                x, y, z = CORNER[OVERWORLD](lane)
+                nbt = f'{{{fast[kind]}Motion:[0.0d,0.0d,-2.6d],Tags:["t{lane}"]}}'
+                world.summon(OVERWORLD, kind, (x + 1.0, y + 1.0, z + 1.5), nbt)
+                lanes.append(f'{kind} at 2.6 blocks a tick, out of the chunks that tick')
+            seen.update(world.follow(lanes, 3))
+        world.front_row('add')
         for level, younger in ((OVERWORLD, False), (NETHER, False), (OVERWORLD, True)):
             for kinds in groups(slowly):
                 lanes = []
@@ -223,6 +242,8 @@ def main():
     parser.add_argument('--out', type=Path, default=lab.LOCAL / 'portal-entities-parity')
     parser.add_argument('--only', type=lambda kinds: kinds.split(','), help='just these kinds of entity')
     args = parser.parse_args()
+    if unknown := set(args.only or ()) - {*SLOWLY, *FAST}:
+        parser.error(f'no such kinds of entity here: {", ".join(sorted(unknown))}')
     lock, jars, libraries = base.verify_artifacts()
     if args.binary:
         binary = args.binary.resolve(strict=True)
