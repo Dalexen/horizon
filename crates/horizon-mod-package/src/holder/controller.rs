@@ -160,14 +160,23 @@ pub fn launch_while(
     Ok(Started::Holder { child })
 }
 
+/// The error in [`launch_while`]'s when the holder ended before it answered.
+#[derive(Debug)]
+pub struct Ended(pub ExitStatus);
+
+impl std::fmt::Display for Ended {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "holder ended before it answered ({})", self.0)
+    }
+}
+
+impl std::error::Error for Ended {}
+
 /// An error once `child` has ended: it can't answer any more.
 fn still_running(child: &mut Child) -> io::Result<()> {
     match child.try_wait()? {
         None => Ok(()),
-        Some(status) => Err(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            format!("the game ended before it answered ({status})"),
-        )),
+        Some(status) => Err(io::Error::new(io::ErrorKind::UnexpectedEof, Ended(status))),
     }
 }
 

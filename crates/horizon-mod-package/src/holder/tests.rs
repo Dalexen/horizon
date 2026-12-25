@@ -288,12 +288,15 @@ fn a_holder_that_ends_before_it_answers_is_reported_at_once() {
     let prepared = prepared(&scene);
     let mut command = Command::new(&scene.request.program.executable);
     command.env("HOLDER_TEST_MODE", "ends");
-    let limit = Instant::now() + Duration::from_secs(60);
-    let Err(error) = launch(command, &scene.marker, &prepared, limit) else {
+    // Long enough for a Mac that still checks the new program before it runs.
+    let (started, limit) = (Instant::now(), Duration::from_secs(600));
+    let Err(error) = launch(command, &scene.marker, &prepared, started + limit) else {
         panic!("a holder that ended was taken for running")
     };
+    assert!(started.elapsed() < limit / 10, "{:?}", started.elapsed());
     assert_eq!(error.kind(), io::ErrorKind::UnexpectedEof, "{error}");
-    assert!(error.to_string().contains("exit status: 3"), "{error}");
+    let ended = error.get_ref().and_then(|error| error.downcast_ref());
+    assert!(matches!(ended, Some(Ended(status)) if status.code() == Some(3)));
 }
 #[test]
 #[ignore = "daily"]

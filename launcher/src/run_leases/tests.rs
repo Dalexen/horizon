@@ -338,36 +338,58 @@ fn routing_actor() {
     }
 }
 
+/// The launch of an installed game that runs `script`: taken for one that answers the launcher,
+/// but it never does.
+#[cfg(unix)]
+fn silent_game(script: &str) -> Command {
+    use std::os::unix::fs::PermissionsExt;
+    let data = crate::backend::data_dir();
+    let (install, home) = (data.join("install"), data.join("instances/player"));
+    fs::create_dir_all(&install).unwrap();
+    fs::create_dir_all(&home).unwrap();
+    fs::write(install.join(".installed"), "").unwrap();
+    let program = install.join(crate::backend::CLIENT);
+    let capability = horizon_platform::mod_package::holder::CAPABILITY;
+    let capability = std::str::from_utf8(&capability).unwrap();
+    fs::write(&program, format!("#!/bin/sh\n# {capability}\n{script}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let mut game = Command::new(&program);
+    game.current_dir(&home);
+    mark(&mut game, &install);
+    crate::launch::wrap(game, &crate::launch::Launch::default()).unwrap()
+}
+
+/// A game that ends before it answers is reported in the player's language.
+#[cfg(unix)]
+#[test]
+fn a_game_that_ends_while_it_starts_says_so() {
+    if !crate::native_mods::tests::in_own_home(
+        "run_leases::tests::a_game_that_ends_while_it_starts_says_so",
+    ) {
+        return;
+    }
+    let (mut game, _runtime) = crate::backend::prepare_command(silent_game("exit 3")).unwrap();
+    let error = spawn(&mut game, true, None).unwrap_err();
+    let said = crate::i18n::trf(
+        "the game ended while it was starting ({status})",
+        &[("status", "exit status: 3")],
+    );
+    assert!(error.to_string().starts_with(&said), "{error}");
+}
+
 /// Closing the launcher does not wait for a game that has not answered yet: on a Mac the system
 /// may still be checking a new one. The game is ended and its start says so.
 #[cfg(unix)]
 #[test]
 fn closing_gives_up_a_game_that_has_not_answered() {
-    use std::os::unix::fs::PermissionsExt;
     use std::time::{Duration, Instant};
     if !crate::native_mods::tests::in_own_home(
         "run_leases::tests::closing_gives_up_a_game_that_has_not_answered",
     ) {
         return;
     }
-    let data = crate::backend::data_dir();
-    let (install, home) = (data.join("install"), data.join("instances/player"));
-    fs::create_dir_all(&install).unwrap();
-    fs::create_dir_all(&home).unwrap();
-    fs::write(install.join(".installed"), "").unwrap();
-    // Taken for a game that answers the launcher, but it never does.
-    let program = install.join(crate::backend::CLIENT);
-    let capability = horizon_platform::mod_package::holder::CAPABILITY;
-    let capability = std::str::from_utf8(&capability).unwrap();
-    let script = format!(
-        "#!/bin/sh\n# {capability}\necho $$ > \"$0.new\"\nmv \"$0.new\" \"$0.pid\"\nexec sleep 100\n"
-    );
-    fs::write(&program, script).unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
-    let mut game = Command::new(&program);
-    game.current_dir(&home);
-    mark(&mut game, &install);
-    let game = crate::launch::wrap(game, &crate::launch::Launch::default()).unwrap();
+    let game = silent_game("echo $$ > \"$0.new\"\nmv \"$0.new\" \"$0.pid\"\nexec sleep 100");
+    let pid = std::path::PathBuf::from(game.get_program()).with_extension("pid");
     let stop = Arc::new(AtomicBool::new(false));
     let start = std::thread::spawn({
         let stop = stop.clone();
@@ -375,7 +397,7 @@ fn closing_gives_up_a_game_that_has_not_answered() {
     });
     let end = Instant::now() + Duration::from_secs(30);
     let pid = loop {
-        if let Ok(pid) = fs::read_to_string(program.with_extension("pid")) {
+        if let Ok(pid) = fs::read_to_string(&pid) {
             break pid.trim().parse().unwrap();
         }
         assert!(

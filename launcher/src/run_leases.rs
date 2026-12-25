@@ -340,17 +340,31 @@ pub(crate) fn spawn(
         if error.kind() == std::io::ErrorKind::Interrupted && stopped(stop) {
             return error;
         }
+        let said = said(&error);
         match write_launch_failure(&crate::backend::data_dir().join("logs"), command, &error) {
             Ok(path) => std::io::Error::new(
                 error.kind(),
-                format!("{error}; diagnostic log: {}", path.display()),
+                format!("{said}; diagnostic log: {}", path.display()),
             ),
             Err(log_error) => std::io::Error::new(
                 error.kind(),
-                format!("{error}; could not write launcher diagnostic log: {log_error}"),
+                format!("{said}; could not write launcher diagnostic log: {log_error}"),
             ),
         }
     })
+}
+
+/// What the player reads of a failed launch: in their language when the game ended before it
+/// answered.
+fn said(error: &std::io::Error) -> String {
+    use horizon_platform::mod_package::holder::Ended;
+    match error.get_ref().and_then(|error| error.downcast_ref()) {
+        Some(Ended(status)) => crate::i18n::trf(
+            "the game ended while it was starting ({status})",
+            &[("status", &status.to_string())],
+        ),
+        None => error.to_string(),
+    }
 }
 
 fn write_launch_failure(
