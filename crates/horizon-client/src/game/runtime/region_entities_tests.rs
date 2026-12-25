@@ -2146,10 +2146,10 @@ fn terminal_handoff_preserves_the_crystals_loaded_fields() {
             worker
                 .persist
                 .anon
-                .insert(key, (at, Tag::compound([("PortalCooldown", Tag::Int(60))])));
+                .insert(key, (at, Tag::compound([("Kept", Tag::Int(60))])));
         }
         let (tag, _) = parse_snbt(
-            r#"{id:"minecraft:end_crystal",Pos:[4820d,64d,4d],UUID:[I;9,4,8,0],PortalCooldown:50}"#,
+            r#"{id:"minecraft:end_crystal",Pos:[4820d,64d,4d],UUID:[I;9,4,8,0],PortalCooldown:50,Kept:50}"#,
         )
         .unwrap();
         server.spawn_loaded_entity((301, 0), tag, None);
@@ -2163,7 +2163,8 @@ fn terminal_handoff_preserves_the_crystals_loaded_fields() {
         .iter()
         .find(|t| t.get("UUID") == Some(&Tag::IntArray(vec![9, 4, 8, 0])))
         .unwrap();
-    assert_eq!(second.get("PortalCooldown"), Some(&Tag::Int(60)));
+    assert_eq!(second.get("PortalCooldown"), Some(&Tag::Int(50)));
+    assert_eq!(second.get("Kept"), Some(&Tag::Int(60)));
 }
 
 #[test]
