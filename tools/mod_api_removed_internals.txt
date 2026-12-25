@@ -721,6 +721,7 @@ horizon_polytone::creative_tabs::Addition  kind=struct  #15370
 horizon_polytone::creative_tabs::ItemPredicate  kind=enum  #15370
 horizon_polytone::creative_tabs::TabModifier  kind=struct  #15370
 horizon_client::game::persist::Game<'_>::clear_crystal_fire  kind=method  #16909
+horizon_client::game::persist::Game<'_>::count_down_crystal_portal_cooldowns  #28733
 
 # The graphics benchmark's autotune groups, scene measurements and vsync profile variants.
 horizon_bench::autotune::Group  kind=enum  #25540
@@ -985,4 +986,3 @@ horizon_client::game::levels::Game<'_>::clear_failed_entity_reads  #28454
 horizon_client_render::font::split_at  #28648
 # A hit's direct entity is named in the hit's own `PendingAttacker` entry (`direct_name`).
 horizon_client::game::combat::CombatTracker::pending_direct  #28736
-horizon_client::game::persist::Game<'_>::count_down_crystal_portal_cooldowns  #28733
