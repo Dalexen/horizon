@@ -789,8 +789,11 @@ impl Game<'_> {
                 // What the use slows, for the prediction's replay of the tick it came in.
                 self.guest_use_judged(conn, p.sequence);
             }
+            // ServerGamePacketListenerImpl.handleAttack swings no arm: the client's Punch follows.
             S::Attack(p) => {
+                let prior = self.click_animations.take();
                 let _ = self.guest_attack(conn, gi, p.id);
+                self.click_animations = prior;
             }
             S::Interact(p) => {
                 let hand = if p.hand == 1 { Hand::Off } else { Hand::Main };

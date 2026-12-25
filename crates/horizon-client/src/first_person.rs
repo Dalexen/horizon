@@ -497,14 +497,18 @@ impl SwingAnimation {
         let Some(own) = components.get(component) else {
             return Self::DEFAULT;
         };
-        let duration = own.get("duration").and_then(serde_json::Value::as_i64);
+        // Codec.INT takes any number.
+        let duration = own.get("duration").and_then(|ticks| {
+            let whole = ticks.as_i64().map(|ticks| ticks as i32);
+            whole.or_else(|| ticks.as_f64().map(|ticks| ticks as i32))
+        });
         SwingAnimation {
             kind: match own.get("type").and_then(serde_json::Value::as_str) {
                 Some("none") => 0,
                 Some("stab") => 2,
                 _ => Self::DEFAULT.kind,
             },
-            duration: duration.map_or(Self::DEFAULT.duration, |ticks| ticks as i32),
+            duration: duration.unwrap_or(Self::DEFAULT.duration),
         }
     }
 }
@@ -597,9 +601,9 @@ pub fn swing_duration(
 ) -> i32 {
     let duration = animation.duration;
     if let Some(amplification) = dig_speed {
-        duration - (1 + amplification)
+        duration.wrapping_sub(1 + amplification)
     } else if let Some(amplifier) = fatigue {
-        duration + (1 + amplifier) * 2
+        duration.wrapping_add((1 + amplifier) * 2)
     } else {
         duration
     }

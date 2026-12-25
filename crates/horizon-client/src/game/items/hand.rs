@@ -381,9 +381,9 @@ impl Game<'_> {
     pub(super) fn with_use_animations<T>(&mut self, click: impl FnOnce(&mut Self) -> T) -> T {
         let own = [self.stack_in(self.selected), self.offhand.as_ref()]
             .map(|stack| self.swing_animation(stack, "minecraft:interact_animation"));
-        let prior = std::mem::replace(&mut self.use_animations, own);
+        let prior = self.click_animations.replace(own);
         let out = click(self);
-        self.use_animations = prior;
+        self.click_animations = prior;
         out
     }
     /// `swing(hand)` for the hand that acts: in a right click the way its stack asks for.
@@ -391,8 +391,9 @@ impl Game<'_> {
         if self.fake_action.suppress_swing() {
             return;
         }
-        let animation = self.use_animations[usize::from(self.hand == Hand::Off)];
-        self.swing_hand(self.hand, animation);
+        if let Some(own) = self.click_animations {
+            self.swing_hand(self.hand, own[usize::from(self.hand == Hand::Off)]);
+        }
     }
     /// `swing_arm` for a use whose result is `SwingSource.PREDICTED`: the
     /// player's client swings by itself, so a server keeps it to the others.
