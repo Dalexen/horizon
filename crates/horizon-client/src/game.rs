@@ -3015,9 +3015,9 @@ impl Game<'_> {
                     self.inventory.get(slot)?.as_ref()
                 }
             })
-            .and_then(|s| self.items().get(&s.item));
-        let item_use_speed = item_in_use.map(|i| i.use_speed);
-        let item_use_slows_sprint = item_in_use.is_some_and(|i| !i.can_sprint);
+            .map(|s| s.use_slowdown(self.items().get(&s.item)));
+        let item_use_speed = item_in_use.map(|(speed, _)| speed);
+        let item_use_slows_sprint = item_in_use.is_some_and(|(_, slows)| slows);
         let respiration = self.armor[0]
             .as_ref()
             .map_or(0, |s| s.enchantment_level("minecraft:respiration") as i32);
@@ -11726,15 +11726,7 @@ impl Game<'_> {
                     if !exporting {
                         self.limit_frame(framerate_limit.value);
                     }
-                    let paused = self.pauses_game();
-                    if paused != self.pause {
-                        let mut cancel = false;
-                        self.native_client_pause_change_pre(paused, &mut cancel);
-                        if !cancel {
-                            self.pause = paused;
-                            self.native_client_pause_change_post(paused);
-                        }
-                    }
+                    self.update_pause_state();
                     self.service_integrated_lod_eviction();
                     if let Some(server) = &self.integrated {
                         server.set_paused(self.pause);
